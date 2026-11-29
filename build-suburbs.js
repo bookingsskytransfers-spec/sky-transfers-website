@@ -57,6 +57,8 @@ const TRIAL = new Set(["Molendinar","Labrador","Helensvale","Kallangur","Eagleby
 /* Trial pages that lead with Gold Coast Airport rather than the first-named airport. */
 const TRIAL_OOL_FIRST = new Set([]);
 const TRIAL_LASTMOD = '2026-11-27';
+/* Pages whose title names Gold Coast Airport first (see oolFirst below). */
+const OOL_FIRST_LASTMOD = '2026-11-29';
 const OUT     = path.join(ROOT, DIR);
 
 // ---------------------------------------------------------------------------
@@ -409,6 +411,14 @@ for (const p of places) {
   if (p.fares.bne) fromCandidates.push(p.fares.bne[0]);
   p.from = Math.min.apply(null, fromCandidates);
   p.trial = TRIAL.has(p.name);
+  /* The title's "From $X" is the cheaper of the two sedan fares (p.from above).
+     Where that is the Gold Coast fare, the title has to name Gold Coast Airport
+     first, or it reads "Coolangatta to Brisbane & Gold Coast Airport | From $80"
+     when Brisbane is $280. True of every Gold Coast-region suburb and of no
+     other (30 Nov 2026 audit: 71 pages). The route-led pages have their own
+     title and are left alone; the Byron Bay pages already lead with the Gold
+     Coast. No fare is changed by this - only the order the airports are named. */
+  p.oolFirst = !p.trial && p.region !== 'Byron Bay' && !!(p.fares.ool && p.fares.bne) && p.fares.ool[0] < p.fares.bne[0];
 }
 for (const n of TRIAL) if (!places.some(p => p.name === n)) throw new Error('build-suburbs: trial suburb is not a priced suburb: ' + n);
 
@@ -704,8 +714,11 @@ function suburbPage(p) {
      not "coomera airport transfers" (Search Console, Aug-Oct 2026: "X to
      Brisbane Airport" drew 20x the impressions of "X to Gold Coast Airport").
      So Brisbane Airport is named first, except around Byron Bay, where the
-     Gold Coast is the airport people mean. */
-  const named = (p.region === 'Byron Bay' || air.length < 2) ? air : air.slice().sort((a, b) => (a.key === 'bne' ? -1 : 1) - (b.key === 'bne' ? -1 : 1));
+     Gold Coast is the airport people mean, and except where the "From" price
+     in the title is the Gold Coast fare (p.oolFirst): the airport a price
+     belongs to has to be the one named beside it. */
+  const brisbaneFirst = (a, b) => (a.key === 'bne' ? -1 : 1) - (b.key === 'bne' ? -1 : 1);
+  const named = (p.region === 'Byron Bay' || air.length < 2) ? air : air.slice().sort(p.oolFirst ? (a, b) => brisbaneFirst(b, a) : brisbaneFirst);
   const shortAir = named.length > 1 ? named.map(a => a.name.replace(/ Airport$/, '')).join(' & ') + ' Airport' : named[0].name;
   const fullAir = named.map(a => a.name).join(' & ');
   let title = fitTitle(isAirport ? [
@@ -2648,7 +2661,7 @@ const entries = REGIONS.map(r => `  <url>\n    <loc>${SITE}/${r.slug}.html</loc>
   .concat(ATTRACTIONS.map(a => `  <url>\n    <loc>${SITE}/${a.slug}.html</loc>\n    <lastmod>${a.lastmod || ATTR_LASTMOD}</lastmod>\n  </url>`))
   .concat(TOURS.map(t => `  <url>\n    <loc>${SITE}/${t.slug}.html</loc>\n    <lastmod>${t.lastmod}</lastmod>\n  </url>`))
   .concat([`  <url>\n    <loc>${SITE}/${DIR}/</loc>\n    <lastmod>${LASTMOD}</lastmod>\n  </url>`])
-  .concat(places.map(p => `  <url>\n    <loc>${SITE}${p.url}</loc>\n    <lastmod>${p.trial ? TRIAL_LASTMOD : LASTMOD}</lastmod>\n  </url>`));
+  .concat(places.map(p => `  <url>\n    <loc>${SITE}${p.url}</loc>\n    <lastmod>${p.trial ? TRIAL_LASTMOD : p.oolFirst ? OOL_FIRST_LASTMOD : LASTMOD}</lastmod>\n  </url>`));
 sm = sm.replace(/\s*<\/urlset>\s*$/, '\n' + entries.join('\n') + '\n</urlset>\n');
 fs.writeFileSync(smPath, sm);
 
