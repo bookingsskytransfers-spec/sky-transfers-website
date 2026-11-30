@@ -1120,9 +1120,32 @@
 
   <section class="card" id="custom-card" hidden>
     <div class="notice" id="custom-msg"></div>
+    <!-- 30 Nov 2026: this card told the guest to "send the booking through"
+         and then gave only a phone number and an email address. The form
+         sends the trip to the office; WhatsApp carries the same trip. -->
+    <form id="cq-form" novalidate style="margin-top:16px">
+      <p class="step-label">Send us this trip for a fixed price</p>
+      <p class="hint" id="cq-trip" style="margin:0 0 14px"></p>
+      <div class="row2">
+        <div><label for="cq-date">Pick-up date</label><input id="cq-date" type="date" required></div>
+        <div><label for="cq-time">Pick-up time</label><input id="cq-time" type="time" required></div>
+      </div>
+      <div class="row2">
+        <div><label for="cq-name">Full name</label><input id="cq-name" autocomplete="name" required></div>
+        <div><label for="cq-phone">Phone</label><input id="cq-phone" type="tel" autocomplete="tel" required></div>
+      </div>
+      <div class="row2">
+        <div><label for="cq-email">Email</label><input id="cq-email" type="email" autocomplete="email" required></div>
+        <div><label for="cq-pax">Passengers</label><input id="cq-pax" type="number" min="1" max="53" value="2" inputmode="numeric" required></div>
+      </div>
+      <div><label for="cq-notes">Anything else (optional)</label><textarea id="cq-notes" rows="2" placeholder="Luggage, child seats, a return time&hellip;"></textarea></div>
+      <button class="cta" type="submit" id="cq-send">Send for a fixed price</button>
+      <div class="notice" id="cq-out" role="status" hidden style="margin-top:14px"></div>
+    </form>
     <p class="contact-strip" style="margin-top:14px">
-      Call <a href="tel:+61481437772">+61 481 437 772</a> or email
-      <a href="mailto:info@skytransfers.com.au">info@skytransfers.com.au</a> for a fast custom quote.
+      Or call <a href="tel:+61481437772">+61 481 437 772</a>,
+      <a id="cq-wa" href="https://wa.me/61481437772?text=Hi%2C%20can%20I%20get%20a%20quote%20please%3F" target="_blank" rel="noopener">WhatsApp this trip</a> or email
+      <a href="mailto:info@skytransfers.com.au">info@skytransfers.com.au</a> &mdash; we answer 24/7.
     </p>
   </section>
 
@@ -1776,7 +1799,7 @@ function refresh(){
     if(state.puUnlisted){
       qc.hidden = true; bc.hidden = true;
       $("custom-msg").textContent = "Hourly hire online starts from the suburbs we list. For " + state.pu + ", call +61 481 437 772 and we’ll quote it.";
-      cc.hidden = false; return;
+      showCustom(""); return;
     }
     cc.hidden = true; setTripKind(true); quoteHourly(); return;
   }
@@ -1785,6 +1808,8 @@ function refresh(){
   if(res.custom){
     qc.hidden = true; bc.hidden = true;
     $("custom-msg").textContent = res.custom;
+    /* these messages ask the guest to change what they typed - there is no trip to send yet */
+    $("cq-form").hidden = true;
     cc.hidden = false;
     return;
   }
@@ -1842,7 +1867,7 @@ function quoteP2P(){
     $("custom-msg").textContent = (err && err.message && /quote it|price online|outside the area|by hand/.test(err.message))
       ? err.message
       : "We couldn’t fix a price for that route just now — send the booking through and we’ll come straight back with one, usually within the hour.";
-    cc.hidden = false;
+    showCustom("");
     track("p2p_quote_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
   });
 }
@@ -1879,7 +1904,7 @@ function quoteKm(){
     $("custom-msg").textContent = (err && err.message && /quote it|price online|by hand|suggestions|published fare/.test(err.message))
       ? err.message
       : "We couldn’t fix a price for that trip just now — send the booking through and we’ll come straight back with one, usually within the hour.";
-    cc.hidden = false;
+    showCustom("");
     track("km_quote_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
   });
 }
@@ -1950,7 +1975,7 @@ function quoteStops(rates, key){
     $("custom-msg").textContent = (err && err.message && /suggestions|within the hour|stops just now/.test(err.message))
       ? err.message
       : "We couldn’t price those stops just now — send the booking through and we’ll come straight back with a price, usually within the hour.";
-    cc.hidden = false;
+    showCustom("");
     track("stops_quote_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
   });
 }
@@ -2073,7 +2098,7 @@ function renderGrid(rates){
         state.vehicle = null; state.price = null;
         $("book-card").hidden = true;
         $("custom-msg").textContent = "The " + v.name + " is quoted per job for this kind of trip — tell us the date, pick-up and drop-off and we will come straight back with a fixed price.";
-        $("custom-card").hidden = false;
+        showCustom(v.name);
         track("select_vehicle", {vehicle: v.name, route: state.pu + " -> " + state.dro});
         var qs = grid.children;
         for (var qi = 0; qi < qs.length; qi++) qs[qi].classList.toggle("selected", qi === i);
@@ -2606,6 +2631,70 @@ $("book-form").addEventListener("submit", function(e){
     return;
   }
   showRequestPanel(null);
+});
+
+/* The custom-quote card (30 Nov 2026). When the site cannot price a trip it
+   used to say "send the booking through" and offer only a phone number and an
+   email address. showCustom() opens the card with the trip already in it; the
+   form posts it to the office (the charter-enquiry route, marked as a quote
+   request) and the WhatsApp link carries the same trip. */
+var cqVehicle = "";
+function cqStops(){
+  return pickedStops().map(function(x){ return (x && (x.address || x.suburb || x.name)) || (typeof x === "string" ? x : ""); }).filter(Boolean);
+}
+function cqTrip(){
+  if (state.hourly) return (state.pu || "") + ", " + hoursSel() + " hours as directed";
+  return (state.pu || "") + " -> " + (state.dro || "") + (isReturn() ? " (return)" : "");
+}
+function showCustom(vehicle){
+  cqVehicle = vehicle || "";
+  var stops = cqStops();
+  $("cq-trip").textContent = cqTrip().replace(" -> ", " → ") +
+    (stops.length ? " · " + stops.length + (stops.length === 1 ? " stop" : " stops") : "") + (cqVehicle ? " · " + cqVehicle : "");
+  $("cq-wa").href = "https://wa.me/61481437772?text=" + encodeURIComponent("Hi Sky Transfers, can I get a price for " + cqTrip() +
+    (stops.length ? ", stopping at " + stops.join("; ") : "") + (cqVehicle ? ", in the " + cqVehicle : "") + "?");
+  var px = $("qc-pax"), cp = $("cq-pax");
+  if (px && px.value && !cp.getAttribute("data-touched")) cp.value = px.value;
+  $("cq-date").min = new Date(Date.now() + BNE_OFFSET_MS).toISOString().slice(0, 10);
+  var b = $("cq-send"); b.disabled = false; b.textContent = "Send for a fixed price";
+  $("cq-out").hidden = true;
+  $("cq-form").hidden = false;
+  $("custom-card").hidden = false;
+}
+$("cq-pax").addEventListener("input", function(){ this.setAttribute("data-touched", "1"); });
+$("cq-form").addEventListener("submit", function(e){
+  e.preventDefault();
+  var out = $("cq-out"), need = ["cq-date", "cq-time", "cq-name", "cq-phone", "cq-email", "cq-pax"];
+  var say = function(t, ok){ out.hidden = false; out.textContent = t; out.className = "notice" + (ok ? " confirm" : ""); };
+  for (var i = 0; i < need.length; i++) {
+    var el = $(need[i]);
+    if (!el.value.trim() || !el.checkValidity()) {
+      el.focus(); say("Please fill in " + el.previousElementSibling.textContent.toLowerCase() + ".", false); return;
+    }
+  }
+  var stops = cqStops(), b = $("cq-send");
+  var lines = ["Pick-up: " + (state.puAddr || state.pu || "-")];
+  if (!state.hourly) lines.push("Drop-off: " + (state.droAddr || state.dro || "-"));
+  if (stops.length) lines.push("Stops: " + stops.join(" | "));
+  lines.push("Trip type: " + (state.hourly ? hoursSel() + " hours as directed" : isReturn() ? "return" : "one-way"));
+  lines.push("The website said: " + $("custom-msg").textContent);
+  if ($("cq-notes").value.trim()) lines.push("Notes: " + $("cq-notes").value.trim().slice(0, 450));
+  b.disabled = true; b.textContent = "Sending…";
+  postJSON("/charter-enquiry", {
+    enquiryType: "quote", occasion: cqTrip(), vehicle: cqVehicle, date: $("cq-date").value, time: $("cq-time").value,
+    hours: state.hourly ? hoursSel() : "", pax: $("cq-pax").value,
+    name: $("cq-name").value.trim(), phone: $("cq-phone").value.trim(), email: $("cq-email").value.trim(),
+    itinerary: lines.join("\n")
+  }).then(function(res){
+    if (!(res.ok && res.data && res.data.ok)) throw new Error((res.data && res.data.error) || "not sent");
+    b.textContent = "Sent ✓";
+    say("Thank you — we have your trip (reference " + res.data.ref + "). We will come back with a fixed price, usually within the hour, and a copy is on its way to your email.", true);
+    track("quote_request", {route: (state.pu || "") + " -> " + (state.dro || "")});
+  }).catch(function(err){
+    b.disabled = false; b.textContent = "Send for a fixed price";
+    say("We could not send that just now. Please call or WhatsApp +61 481 437 772 and we will price it straight away.", false);
+    track("quote_request_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
+  });
 });
 
 $("pay-btn").addEventListener("click", function(){
