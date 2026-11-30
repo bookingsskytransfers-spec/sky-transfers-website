@@ -679,8 +679,7 @@ const NEAR_ATTRACTIONS = {
   'lone-pine-koala-sanctuary-transfers': ['Indooroopilly', 'Kenmore', 'Chapel Hill', 'Jindalee', 'Sherwood', 'Graceville', 'Corinda', 'Taringa', 'Toowong', 'St Lucia', 'Mount Ommaney', 'South Brisbane', 'Fortitude Valley', 'Spring Hill', 'West End', 'Milton', 'Auchenflower'],
   'australia-zoo-transfers': ['Caloundra', 'Golden Beach', 'Pelican Waters', 'Currimundi', 'Wurtulla', 'Mooloolaba', 'Alexandra Headland', 'Maroochydore', 'Mountain Creek', 'Buderim', 'Sippy Downs', 'Caboolture', 'Morayfield', 'Burpengary', 'Narangba', 'Noosa Heads', 'Noosaville', 'Coolum Beach', 'Brisbane CBD', 'South Brisbane'],
 };
-/* The private day tour leaves from Brisbane or the Gold Coast hotel strip. */
-const TOUR_NEAR = ['Brisbane CBD', 'South Brisbane', 'Fortitude Valley', 'Spring Hill', 'Surfers Paradise', 'Broadbeach', 'Main Beach', 'Southport', 'Beerwah'];
+/* Each private day tour names the suburb pages it is shown on (near, in data/tours.js). */
 const SUBURB_EXTRA = {
   'Broadbeach': [['/broadbeach-airport-transfers.html', 'Broadbeach airport transfer guide'], ['/gold-coast-convention-centre-transfers.html', 'Gold Coast Convention Centre transfers']],
   'Main Beach': [['/main-beach-airport-transfers.html', 'Main Beach airport transfer guide']],
@@ -961,7 +960,7 @@ ${faqs.map(([q, a]) => `  <details>\n    <summary>${q}</summary>\n    <p>${a}</p
     const already = (SUBURB_EXTRA[p.name] || []).map(x => x[0]);
     const near = ATTRACTIONS.filter(x => x.suburb !== p.name && (NEAR_ATTRACTIONS[x.slug] || []).indexOf(p.name) !== -1 && already.indexOf('/' + x.slug + '.html') === -1)
       .sort((x, y) => NEAR_ATTRACTIONS[x.slug].indexOf(p.name) - NEAR_ATTRACTIONS[y.slug].indexOf(p.name)).slice(0, 3);
-    const tours = TOUR_NEAR.indexOf(p.name) !== -1 ? TOURS : [];
+    const tours = TOURS.filter(t => (t.near || []).indexOf(p.name) !== -1);
     return here.length || near.length || tours.length ? `<h2>${here.length ? `Visiting ${here.map(x => esc(x.visit || x.name)).join(' or ')}?` : `Attractions near ${esc(p.name)}`}</h2>
   <div class="related">
 ${here.map(x => `    <a href="/${x.slug}.html">${esc(x.name)} transfers<span>From the airports and the hotel strip</span></a>`)
@@ -1303,7 +1302,7 @@ ${r.slug === 'sunshine-coast-airport-transfers' ? `
   <h2>While you are on the Sunshine Coast</h2>
   <div class="related">
 ${ATTRACTIONS.filter(x => x.slug === 'australia-zoo-transfers').map(x => `    <a href="/${x.slug}.html">${esc(x.name)} transfers<span>${esc(x.suburb)} &middot; from Brisbane and the coast</span></a>`)
-  .concat(TOURS.map(t => `    <a href="/${t.slug}.html">${esc(t.name)} day tour<span>Private car and chauffeur for the day</span></a>`)).join('\n')}
+  .concat(TOURS.filter(t => (t.regions || []).indexOf(r.slug) !== -1).map(t => `    <a href="/${t.slug}.html">${esc(t.name)} day tour<span>Private car and chauffeur for the day</span></a>`)).join('\n')}
   </div>` : ''}
   <!--guides:auto--><!--/guides:auto-->
   <p class="fare-note">
@@ -1600,6 +1599,10 @@ function clock(min) {
 
 function tourPage(t) {
   const url = '/' + t.slug + '.html';
+  /* The phrases that differ from tour to tour (29 Nov 2026) live with the tour. */
+  const W = t.words || {};
+  for (const k of ['metaLead', 'metaExtra', 'stopExtra', 'fact', 'flex', 'costExtra', 'priceExtra', 'occasion', 'notes', 'related'])
+    if (!W[k]) throw new Error('tour ' + t.slug + ': words.' + k + ' is missing');
   /* Each start: its timetable from the measured legs and planned stays, and
      its fares. A day that overruns the hours it is priced at stops the build. */
   const starts = t.starts.map(s => {
@@ -1621,9 +1624,9 @@ function tourPage(t) {
   });
   const from = Math.min.apply(null, starts.map(s => s.fares[0]));
   const desc = metaDesc([
-    `Private day tour: Glass House Mountains, Australia Zoo and Maleny. ` + starts.map((s, i) => `${i ? s.label.replace('From ', 'from ') : s.label} ${dollars(s.fares[0])}`).join(', ') + ' per vehicle.',
+    W.metaLead + ' ' + starts.map((s, i) => `${i ? s.label.replace('From ', 'from ') : s.label} ${dollars(s.fares[0])}`).join(', ') + ' per vehicle.',
     'Car and chauffeur all day, tolls and GST included.',
-    'Entry tickets extra.',
+    W.metaExtra,
   ]);
 
   const ld = {
@@ -1652,7 +1655,7 @@ function tourPage(t) {
       <thead><tr><th scope="col">Time</th><th scope="col">Stop</th><th scope="col">Getting there</th><th scope="col">Time there</th></tr></thead>
       <tbody>
 ${s.rows.map(r => r.stop
-    ? `        <tr><td>${r.time}</td><th scope="row">${esc(r.stop.name)}<span class="s"> ${esc(r.stop.text)}${r.stop.ticket ? ' <em>Entry ticket extra.</em>' : ''}</span></th><td>${r.km} km, ${r.min} min</td><td>${mins(r.stay * 60).replace(' minutes', ' min')}</td></tr>`
+    ? `        <tr><td>${r.time}</td><th scope="row">${esc(r.stop.name)}<span class="s"> ${esc(r.stop.text)}${r.stop.ticket ? ' <em>' + esc(W.stopExtra) + '</em>' : ''}</span></th><td>${r.km} km, ${r.min} min</td><td>${mins(r.stay * 60).replace(' minutes', ' min')}</td></tr>`
     : `        <tr><td>${r.time}</td><th scope="row">${esc(r.what)}</th><td>${r.how}</td><td></td></tr>`).join('\n')}
       </tbody>
     </table>
@@ -1678,21 +1681,21 @@ ${s.rows.map(r => r.stop
 
   <div class="facts">
 ${starts.map(s => `    <div class="fact"><span class="k">${esc(s.label)}</span><span class="v">${dollars(s.fares[0])}</span><span class="s">Sedan, ${s.hours} hours, per vehicle</span></div>`).join('\n')}
-    <div class="fact"><span class="k">Group of 10</span><span class="v">${dollars(starts[0].fares[5])}</span><span class="s">Sprinter 10, from Brisbane</span></div>
-    <div class="fact"><span class="k">Entry tickets</span><span class="v">Extra</span><span class="s">Bought direct</span></div>
+    <div class="fact"><span class="k">Group of 10</span><span class="v">${dollars(starts[0].fares[5])}</span><span class="s">Sprinter 10, ${esc(starts[0].label.replace('From', 'from'))}</span></div>
+    <div class="fact"><span class="k">${esc(W.fact[0])}</span><span class="v">${esc(W.fact[1])}</span><span class="s">${esc(W.fact[2])}</span></div>
   </div>
 
   <h2>The day</h2>
   <p>
     The car and the chauffeur are yours from pick-up to drop-off. These are the measured drive times outside peak and
-    the time we plan at each stop &mdash; it is a private tour, so stay longer at the zoo, skip a stop or change the
+    the time we plan at each stop &mdash; it is a private tour, so ${esc(W.flex)}, skip a stop or change the
     order on the day, within the hours you book.
   </p>
 ${starts.map(timetable).join('\n')}
 
   <h2>What it costs</h2>
   <p>
-    One price per vehicle for the whole day, not per person, with fuel, tolls and GST included. Entry tickets are extra.
+    One price per vehicle for the whole day, not per person, with fuel, tolls and GST included. ${esc(W.costExtra)}
   </p>
   <div class="faretable-wrap">
     <table class="lpfare">
@@ -1736,7 +1739,7 @@ ${t.extra.map(x => `      <li>${esc(x)}</li>`).join('\n')}
       <label>Name<input id="tf-name" type="text" autocomplete="name" required></label>
       <label>Mobile<input id="tf-phone" type="tel" autocomplete="tel" required></label>
       <label class="wide">Email<input id="tf-email" type="email" autocomplete="email" required></label>
-      <label class="wide">Anything we should know (children's ages, a stop to add or skip)<textarea id="tf-notes" rows="3"></textarea></label>
+      <label class="wide">Anything we should know (${W.notes})<textarea id="tf-notes" rows="3"></textarea></label>
     </div>
     <p class="tf-price" id="tf-price" aria-live="polite"></p>
     <button class="cta-gold" type="submit" id="tf-send">Send enquiry</button>
@@ -1744,10 +1747,10 @@ ${t.extra.map(x => `      <li>${esc(x)}</li>`).join('\n')}
   </form>
 
   <h2>Questions about the tour</h2>
-${t.faq.map(([q, a]) => `  <details>\n    <summary>${esc(q)}</summary>\n    <p>${esc(a)}${/return transfer is cheaper/.test(a) ? ' See <a href="/australia-zoo-transfers.html">Australia Zoo transfers</a>.' : ''}</p>\n  </details>`).join('\n')}
+${t.faq.map(([q, a, more]) => `  <details>\n    <summary>${esc(q)}</summary>\n    <p>${esc(a)}${more ? ' See <a href="' + more[0] + '">' + esc(more[1]) + '</a>.' : ''}</p>\n  </details>`).join('\n')}
 
-  <p class="fare-note">
-    <a href="/australia-zoo-transfers.html">Australia Zoo transfers</a> &middot; <a href="/charters.html">Charters</a> &middot; <a href="/point-to-point-transfers.html">Hourly hire</a> &middot; <a href="/prices.html">Full price list</a>
+${t.guides ? '  <!--guides:auto--><!--/guides:auto-->\n\n' : ''}  <p class="fare-note">
+    ${W.related.map(([h, x]) => `<a href="${h}">${esc(x)}</a>`).join(' &middot; ')} &middot; <a href="/charters.html">Charters</a> &middot; <a href="/point-to-point-transfers.html">Hourly hire</a> &middot; <a href="/prices.html">Full price list</a>
   </p>
 
 </div>
@@ -1760,6 +1763,7 @@ ${t.faq.map(([q, a]) => `  <details>\n    <summary>${esc(q)}</summary>\n    <p>$
 </section>
 <style>
   .tourplan td:first-child{white-space:nowrap;font-weight:600}
+  @media (max-width:600px){.lpfare:not(.tourplan){min-width:0}.lpfare:not(.tourplan) th,.lpfare:not(.tourplan) td{padding:10px 8px}.lpfare:not(.tourplan) th .s{display:block}}
   .tour-form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;box-shadow:var(--shadow)}
   .tf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
   .tf-grid label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px;color:var(--ink)}
@@ -1779,7 +1783,7 @@ ${t.faq.map(([q, a]) => `  <details>\n    <summary>${esc(q)}</summary>\n    <p>$
   }
   function show(){
     var p = price();
-    $("tf-price").textContent = p.label + ", " + p.hours + " hours, " + $("tf-veh").value + ": $" + p.fare.toLocaleString("en-AU") + " per vehicle, entry tickets extra.";
+    $("tf-price").textContent = p.label + ", " + p.hours + " hours, " + $("tf-veh").value + ": $" + p.fare.toLocaleString("en-AU") + " per vehicle, ${W.priceExtra}.";
   }
   $("tf-start").addEventListener("change", show); $("tf-veh").addEventListener("change", show); show();
   var t = new Date(); t.setDate(t.getDate() + 1); $("tf-date").min = t.toISOString().slice(0, 10);
@@ -1790,11 +1794,11 @@ ${t.faq.map(([q, a]) => `  <details>\n    <summary>${esc(q)}</summary>\n    <p>$
     for (var k = 0; k < need.length; k++) { var el = $(need[k]); if (!el.value.trim() || !el.checkValidity()) { el.focus(); msg("Please fill in " + el.parentNode.firstChild.textContent.trim().toLowerCase() + ".", true); return; } }
     var p = price(), b = $("tf-send"); b.disabled = true; b.textContent = "Sending…";
     var body = {
-      occasion: "Day tour: Glass House, Australia Zoo & Maleny (" + p.label.replace("From", "from") + ")",
+      occasion: ${JSON.stringify(W.occasion + ' (')} + p.label.replace("From", "from") + ")",
       vehicle: $("tf-veh").value, date: $("tf-date").value, hours: p.hours, pax: $("tf-pax").value,
       name: $("tf-name").value.trim(), phone: $("tf-phone").value.trim(), email: $("tf-email").value.trim(),
       itinerary: "Tour: ${esc(t.name)} (${url})\\nStarting from: " + p.label.replace("From ", "") + "\\nPick-up: " + $("tf-pickup").value.trim() +
-        "\\nPublished tour price: $" + p.fare + " per vehicle, " + p.hours + " hours, entry tickets extra" +
+        "\\nPublished tour price: $" + p.fare + " per vehicle, " + p.hours + " hours, ${W.priceExtra}" +
         ($("tf-notes").value.trim() ? "\\nNotes: " + $("tf-notes").value.trim() : "")
     };
     var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function(){ ctl.abort(); }, 15000) : null;
@@ -2745,7 +2749,7 @@ function articleTitle(slug) {
 function fillGuides() {
   const open = '<!--guides:auto-->', close = '<!--/guides:auto-->';
   let pages = 0, links = 0;
-  for (const [page, slugs] of Object.entries(Object.assign(suburbGuides(), GUIDES))) {
+  for (const [page, slugs] of Object.entries(Object.assign(suburbGuides(), GUIDES, Object.fromEntries(TOURS.filter(t => t.guides).map(t => [t.slug + '.html', t.guides]))))) {
     const f = path.join(ROOT, page);
     if (!fs.existsSync(f)) { console.warn('build-suburbs: guides - no page ' + page); continue; }
     let s = fs.readFileSync(f, 'utf8');
