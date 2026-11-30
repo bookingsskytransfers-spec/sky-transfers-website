@@ -22,58 +22,86 @@
   gtag('config', 'G-9LYFELNSBK');
 </script>
 <script>
-  /* Purchase conversion. This page is only reached after Stripe takes payment,
-     so reporting it on load is correct. Stripe appends its checkout session id
-     to the return URL; it is passed as transaction_id so a customer who
-     refreshes or bookmarks the page is not counted as a second sale.
+  /* Purchase reporting (rewritten 30 Nov 2026).
 
-     The fare is looked up from Stripe rather than read out of the URL, so the
-     value reported to Ads is the amount actually charged and cannot be edited
-     in the address bar. Without a value every booking counts as the conversion
-     action's $1 default, which makes the value column meaningless and rules
-     out value-based bidding.
+     A sale is reported only when Stripe says this checkout session was paid.
+     Stripe adds the session id to the return address; the page asks the
+     booking server what that session was worth, and reports it once.
 
-     If the lookup fails for any reason the conversion still fires without a
-     value: an under-reported sale is bad, a missing one is worse. */
+     What it no longer does: it used to report a sale to Google Ads and GA4
+     whenever this page was opened - with no session id at all, when the
+     lookup timed out, when the session did not exist, and when Stripe said
+     it was not paid - and again on every reload. So a bookmark or a typed
+     address counted as a booking.
+
+     - no session id, or one that is not Stripe's: nothing is reported
+     - Stripe says not paid, or no such session: nothing is reported
+     - the server cannot be reached: tried again (four times over about half a
+       minute); if it still cannot be, nothing is reported and the next visit
+       to this address tries again
+     - paid: Google Ads conversion + GA4 purchase, with Stripe's amount, once
+       per session in this browser (the Meta pixel follows the GA4 purchase)
+
+     The amount comes from Stripe, not the address bar, so it cannot be edited.
+     A visit that is not counted sends GA4 a purchase_not_counted event with
+     the reason, so the number of them can be seen. */
   (function(){
     var SEND_TO = 'AW-18399667511/UQvUCMHMoOYcELfK0sVE';
     var API = 'https://sky-transfers-booking-server.onrender.com';
+    /* Payments made through a link the office sent (phone, WhatsApp and agent
+       bookings, deposits, balances) are counted as purchases, as they always
+       have been. Set to false to count only the booking form's own checkout. */
+    var COUNT_LINK_PAYMENTS = true;
+    var WAITS = [3000, 6000, 12000];
     var sid = '';
     try { sid = new URLSearchParams(window.location.search).get('session_id') || ''; } catch (e) {}
 
-    function report(extra){
+    function skip(reason){
+      try { gtag('event', 'purchase_not_counted', { reason: reason }); } catch (e) {}
+    }
+    function report(d){
       try {
-        var payload = { send_to: SEND_TO, transaction_id: sid };
-        if (extra) { payload.value = extra.value; payload.currency = extra.currency; }
-        gtag('event', 'conversion', payload);
-
+        var key = 'sky_buy_' + sid;
+        try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch (e) {}
+        var value = d.value, currency = d.currency || 'AUD';
+        gtag('event', 'conversion', { send_to: SEND_TO, transaction_id: sid, value: value, currency: currency });
         /* The same sale, reported to GA4 as a purchase. Ads tells us a booking
            happened; only GA4 can say which source, medium or campaign the
-           session came from, which is the question that matters when deciding
-           where the next dollar goes. Same transaction_id, so a refresh is
-           de-duplicated here too. */
-        var ga = { transaction_id: sid, currency: (extra && extra.currency) || 'AUD',
-                   items: [{ item_id: 'transfer', item_name: 'Airport transfer' }] };
-        if (extra) { ga.value = extra.value; ga.items[0].price = extra.value; ga.items[0].quantity = 1; }
-        gtag('event', 'purchase', ga);
+           session came from. */
+        gtag('event', 'purchase', { transaction_id: sid, value: value, currency: currency,
+          items: [{ item_id: 'transfer', item_name: 'Airport transfer', price: value, quantity: 1 }] });
       } catch (e) { /* never block the confirmation page */ }
     }
 
-    if (!sid) { report(null); return; }
-    var done = false;
-    var fallback = setTimeout(function(){ if (!done) { done = true; report(null); } }, 4000);
-    fetch(API + '/checkout-value?session_id=' + encodeURIComponent(sid))
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if (done) return;
-        done = true; clearTimeout(fallback);
-        report(d && d.paid && d.value > 0 ? { value: d.value, currency: d.currency || 'AUD' } : null);
-      })
-      .catch(function(){
-        if (done) return;
-        done = true; clearTimeout(fallback);
-        report(null);
-      });
+    if (!sid) { skip('no_session_id'); return; }
+    if (!/^cs_[A-Za-z0-9_]{10,200}$/.test(sid)) { skip('not_a_stripe_session'); return; }
+    try { if (localStorage.getItem('sky_buy_' + sid)) return; } catch (e) {}
+
+    var tries = 0;
+    function again(reason){
+      if (tries <= WAITS.length) setTimeout(look, WAITS[tries - 1]); else skip(reason);
+    }
+    function look(){
+      tries++;
+      var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function(){ ctl.abort(); }, 8000) : null;
+      fetch(API + '/checkout-value?session_id=' + encodeURIComponent(sid), ctl ? { signal: ctl.signal } : undefined)
+        .then(function(r){ return r.json().then(function(d){ return { status: r.status, d: d || {} }; }); })
+        .then(function(x){
+          if (timer) clearTimeout(timer);
+          if (x.status === 200 && x.d.paid && x.d.value > 0) {
+            if (x.d.source === 'link' && !COUNT_LINK_PAYMENTS) { skip('payment_link'); return; }
+            report(x.d); return;
+          }
+          /* Stripe has answered and it is not a sale. "Not paid" is asked
+             once more in case the payment was still settling. */
+          if (x.status === 200) { if (tries < 2) again('not_paid'); else skip('not_paid'); return; }
+          if (x.status === 400 || x.status === 404) { skip('no_such_session'); return; }
+          again('lookup_failed');
+        })
+        .catch(function(){ if (timer) clearTimeout(timer); again('lookup_failed'); });
+    }
+    look();
   })();
 </script>
 <style>
