@@ -49,9 +49,12 @@
     var SEND_TO = 'AW-18399667511/UQvUCMHMoOYcELfK0sVE';
     var API = 'https://sky-transfers-booking-server.onrender.com';
     /* Payments made through a link the office sent (phone, WhatsApp and agent
-       bookings, deposits, balances) are counted as purchases, as they always
-       have been. Set to false to count only the booking form's own checkout. */
-    var COUNT_LINK_PAYMENTS = true;
+       bookings, deposits, balances) are NOT counted as purchases (Aman,
+       30 Nov 2026): they were about half of all recorded purchases and gave
+       the ads credit for bookings that came by phone. Only the booking form's
+       own checkout counts. A link payment sends GA4 purchase_not_counted with
+       the reason payment_link, so they can still be seen. */
+    var COUNT_LINK_PAYMENTS = false;
     var WAITS = [3000, 6000, 12000];
     var sid = '';
     try { sid = new URLSearchParams(window.location.search).get('session_id') || ''; } catch (e) {}
