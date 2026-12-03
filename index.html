@@ -453,7 +453,7 @@
 {"@type":"Question","name":"How do I pay?","acceptedAnswer":{"@type":"Answer","text":"Securely online by card — Visa, Mastercard, Amex, Apple Pay and Google Pay — processed by Stripe, so card details never touch our website. Approved corporate accounts, travel agents and DMCs can be invoiced monthly."}},
 {"@type":"Question","name":"Do I get a tax invoice?","acceptedAnswer":{"@type":"Answer","text":"Yes — a GST tax invoice is emailed automatically with every confirmation and receipt, ready for expense claims and business travel reporting."}},
 {"@type":"Question","name":"Do you provide baby and child seats?","acceptedAnswer":{"@type":"Answer","text":"Yes — capsules, convertible seats and boosters are $15 each, added during booking and professionally fitted, so young children always travel safe and legal."}},
-{"@type":"Question","name":"How much luggage can you take?","acceptedAnswer":{"@type":"Answer","text":"Sedans take 2 large bags, SUVs 4, minivans 6, Sprinters 11–15 and the 18-seater 18. For oversize luggage, golf bags or prams, add the luggage trailer for $30."}},
+{"@type":"Question","name":"How much luggage can you take?","acceptedAnswer":{"@type":"Answer","text":"Sedans take 2 large bags, SUVs 4, the People Mover 5, the Luxury Minivan 6, Sprinters 11–15 and the 18-seater 18. For oversize luggage, golf bags or prams, add the luggage trailer for $30."}},
 {"@type":"Question","name":"How big a group can you carry?","acceptedAnswer":{"@type":"Answer","text":"Up to 18 passengers on a published fare, in the Mercedes Sprinter 18-Seater — one booking, one fixed price for the whole group. Larger groups run as multiple vehicles timed together, or on our 53-seat coach."}},
 {"@type":"Question","name":"Do you operate overnight and for early-morning flights?","acceptedAnswer":{"@type":"Answer","text":"24 hours, 7 days, at the same fixed price any time of day or night. Early departures are our specialty — we recommend a pick-up time based on your flight and check-in cut-off."}},
 {"@type":"Question","name":"Do you transfer to the Brisbane International Cruise Terminal?","acceptedAnswer":{"@type":"Answer","text":"Yes. The cruise terminal at Pinkenba is minutes from Brisbane Airport, and cruise transfers are a fixed door-to-ship fare from every suburb we serve — select ‘Brisbane Cruise Terminal’ in the booking form for an instant price. We meet disembarking passengers with a name board and track ship arrivals."}},
@@ -2451,8 +2451,15 @@ function updateBagsNote(){
   var big = bagCount("bf-bags"), cap = BAG_CAP[state.vehicle];
   var over = !state.hourly && big !== null && !!cap && big > cap && !$("bf-trailer").checked;
   note.hidden = !over;
-  if (over) note.textContent = "The " + state.vehicle + " carries about " + cap + " large bags. For " + big +
-    ", choose a larger vehicle above or add the luggage trailer (+$" + TRAILER_PRICE + ") below.";
+  if (over) {
+    note.textContent = "The " + state.vehicle + " carries about " + cap + " large bags. For " + big +
+      ", choose a larger vehicle above or add the luggage trailer (+$" + TRAILER_PRICE + ") below. ";
+    /* a link to the luggage guide; it opens in a new tab so a half-filled form is not lost (4 Dec 2026) */
+    var guide = document.createElement("a");
+    guide.href = "/luggage-guide.html"; guide.target = "_blank"; guide.rel = "noopener";
+    guide.textContent = "See what fits in each vehicle"; guide.style.color = "var(--gold-deep)";
+    note.appendChild(guide);
+  }
 }
 $("bf-bags").addEventListener("input", updateBagsNote);
 $("bf-trailer").addEventListener("change", updateBagsNote);
@@ -2968,7 +2975,7 @@ function buildRequest(){
     <details><summary>How do I pay?</summary><p>Securely online by card — Visa, Mastercard, Amex, Apple&nbsp;Pay and Google&nbsp;Pay — processed by Stripe, so card details never touch our website. Approved corporate accounts, travel agents and DMCs can be invoiced monthly.</p></details>
     <details><summary>Do I get a tax invoice?</summary><p>Yes — a GST tax invoice is emailed automatically with every confirmation and receipt, ready for expense claims and business travel reporting.</p></details>
     <details><summary>Do you provide baby and child seats?</summary><p>Yes — capsules, convertible seats and boosters are $15 each, added during booking and professionally fitted, so young children always travel safe and legal.</p></details>
-    <details><summary>How much luggage can you take?</summary><p>Sedans take 2 large bags, SUVs 4, minivans 6, Sprinters 11–15 and the 18-seater 18. For oversize luggage, golf bags or prams, add the luggage trailer for $30.</p></details>
+    <details><summary>How much luggage can you take?</summary><p>Sedans take 2 large bags, SUVs 4, the People Mover 5, the Luxury Minivan 6, Sprinters 11–15 and the 18-seater 18. For oversize luggage, golf bags or prams, add the luggage trailer for $30. The <a href="/luggage-guide.html">luggage guide</a> shows which vehicle suits which group.</p></details>
     <details><summary>How big a group can you carry?</summary><p>Up to 18 passengers on a published fare, in the Mercedes Sprinter 18-Seater — one booking, one fixed price for the whole group. Larger groups run as multiple vehicles timed together, or on our 53-seat coach.</p></details>
     <details><summary>Do you do trips that aren't to or from an airport?</summary><p>Yes. Type any two addresses into the booking form — a restaurant, a hotel, a friend's place, Brisbane to the Gold Coast — and you get a fixed price for every vehicle on the spot, measured on the actual road distance and the same at any hour. Short hops across the Gold Coast or Brisbane start at $80. <a href="/point-to-point-transfers.html">More on point-to-point transfers</a>.</p></details>
     <details><summary>Can I book a chauffeur by the hour for a night out?</summary><p>Yes — choose <b>By the hour</b> in the booking form. Your chauffeur and vehicle stay with you for three to six hours, as many stops as you like, from $90 an hour in a sedan. The hourly rate is the same at any hour of the evening; there is no late-night loading on hourly hire booked online.</p></details>
