@@ -55,7 +55,7 @@ module.exports = [
     ],
     faq: [
       ['Which airport is better for Movie World?', 'Gold Coast Airport is the cheaper fare — {F_OOL} in a sedan, {OOL_KM} and about {OOL_MIN}. Brisbane Airport is {F_BNE}, {BNE_KM} and about {BNE_MIN}. Both are fixed fares with GST and tolls included, so it comes down to which flight suits you.'],
-      ['How much is a transfer from Surfers Paradise to Movie World?', '{P2P:Surfers Paradise} one way in a sedan, or {RET:Surfers Paradise} return when both legs are in one booking. A People Mover for up to seven is {P2P3:Surfers Paradise} one way. The fare is per vehicle, not per person.'],
+      ['How much is a transfer from Surfers Paradise to Movie World?', '{P2P:Surfers Paradise} one way in a sedan, or {RET:Surfers Paradise} return when both legs are in one booking. A People Mover for up to six is {P2P3:Surfers Paradise} one way. The fare is per vehicle, not per person.'],
       ['Is the fare the same for Wet’n’Wild and Paradise Country?', 'Yes. All three parks are priced as Oxenford, so the fare to Wet’n’Wild or Paradise Country is the same as to Movie World.'],
       ['Can we do Movie World and Dreamworld on the same trip?', 'They are {PAIR_KM:Dreamworld} apart, about {PAIR_MIN:Dreamworld} by road, and a transfer between them is {PAIR:Dreamworld} in a sedan. Book it as its own one-way trip from Oxenford to Coomera.'],
       ['Do you sell park tickets?', 'No — we are the transport only. Buy tickets from the park, and check the park’s own website for that day’s opening hours before you set the pick-up times.'],
@@ -88,7 +88,7 @@ module.exports = [
     notes: [
       'Dreamworld and WhiteWater World share one site at Coomera, just off the M1, a few minutes north of Movie World. From Brisbane Airport it is closer in time than you might expect: {BNE_KM} and about {BNE_MIN} from BNE against {OOL_KM} and about {OOL_MIN} from Gold Coast Airport. The Gold Coast fare is still the lower of the two — {F_OOL} against {F_BNE} in a sedan — so the difference is your flight, not the drive.',
       'From the coast it is the M1 north the whole way: about 25 minutes from Surfers Paradise or Main Beach, half an hour from Broadbeach, and Brisbane’s CBD is about 40 minutes the other way. Every one of those runs is a fixed point-to-point fare, shown in the table below, and the same at 8am as at closing time.',
-      'Book the drop and the pick-up as one return booking and the pair is 10% cheaper — {RET:Surfers Paradise} return in a sedan from Surfers Paradise. A People Mover takes seven with a pram in the back; past seven, the Sprinters take ten or fourteen, bags and prams included, in one vehicle.',
+      'Book the drop and the pick-up as one return booking and the pair is 10% cheaper — {RET:Surfers Paradise} return in a sedan from Surfers Paradise. A People Mover takes six with a pram in the back; past six, the Sprinters take ten or fourteen, bags and prams included, in one vehicle.',
     ],
     faq: [
       ['Is Dreamworld closer to Brisbane or Gold Coast Airport?', 'Gold Coast Airport is {OOL_KM} and about {OOL_MIN}; Brisbane Airport is {BNE_KM} and about {BNE_MIN}. The sedan fare is {F_OOL} from the Gold Coast and {F_BNE} from Brisbane, both fixed with GST and tolls included.'],
@@ -189,12 +189,12 @@ module.exports = [
     pairs: [],
     notes: [
       'The centre is on the Gold Coast Highway at Broadbeach and is priced as Broadbeach: {F_OOL} in a sedan from Gold Coast Airport ({OOL_KM}, about {OOL_MIN}) and {F_BNE} from Brisbane Airport ({BNE_KM}, about {BNE_MIN}), GST and tolls included. The drive down from Brisbane is motorway almost all the way.',
-      'For a team, one vehicle is usually cheaper than several: the fare is per vehicle, so a People Mover for seven or a 14-seat Sprinter costs one price however many of you are in it. We meet arrivals inside the terminal with a name board and track the flight, so a delayed flight does not leave anyone stranded at the kerb.',
+      'For a team, one vehicle is usually cheaper than several: the fare is per vehicle, so a People Mover for six or a 14-seat Sprinter costs one price however many of you are in it. We meet arrivals inside the terminal with a name board and track the flight, so a delayed flight does not leave anyone stranded at the kerb.',
       'Every trip comes with a tax invoice, and companies with regular travel can run a monthly account. For a whole conference program — hotel shuttles, a dinner run, several arrivals on the same morning — send us the schedule and we price it as one job.',
     ],
     faq: [
       ['How much is Brisbane Airport to the Gold Coast Convention Centre?', '{F_BNE} one way in a sedan, {BNE_KM} and about {BNE_MIN}, fixed with the Gateway toll and GST included. From Gold Coast Airport it is {F_OOL}.'],
-      ['Can you move a group of delegates together?', 'Yes. A People Mover takes up to seven and the Sprinters ten or fourteen, each at one fare per vehicle. Larger groups and multi-day programs are quoted as one job — see the charters page or call us.'],
+      ['Can you move a group of delegates together?', 'Yes. A People Mover takes up to six and the Sprinters ten or fourteen, each at one fare per vehicle. Larger groups and multi-day programs are quoted as one job — see the charters page or call us.'],
       ['Do you issue tax invoices?', 'Yes, on every trip, and monthly accounts are available for companies that travel regularly.'],
       ['How much is Surfers Paradise to the convention centre?', '{P2P:Surfers Paradise} one way in a sedan — it is about 4 km, roughly 10 minutes.'],
     ],
@@ -263,7 +263,7 @@ module.exports = [
       'Most visitors go for the day. Book the drop-off and the pick-up as one return booking and the pair is 10% cheaper — {RET:Brisbane CBD} return from Brisbane city and {RET:Surfers Paradise} from Surfers Paradise in a sedan. The car drops you at the gate and comes back at the time you choose. If you would rather keep the car and chauffeur all day and see more of the hinterland, the <a href="/glass-house-mountains-australia-zoo-day-tour.html">Glass House Mountains, Australia Zoo and Maleny day tour</a> adds the lookout, the rainforest at Mary Cairncross and Maleny.',
     ],
     faq: [
-      ['How much is a private transfer from Brisbane to Australia Zoo?', '{P2P:Brisbane CBD} one way in a sedan from Brisbane city or Brisbane Airport, or {RET:Brisbane CBD} return in one booking. A People Mover for up to seven is {P2P3:Brisbane CBD} one way. The fare is per vehicle, not per person, with tolls and GST included.'],
+      ['How much is a private transfer from Brisbane to Australia Zoo?', '{P2P:Brisbane CBD} one way in a sedan from Brisbane city or Brisbane Airport, or {RET:Brisbane CBD} return in one booking. A People Mover for up to six is {P2P3:Brisbane CBD} one way. The fare is per vehicle, not per person, with tolls and GST included.'],
       ['How much is it from the Gold Coast?', '{P2P:Surfers Paradise} one way in a sedan from anywhere on the Gold Coast, or {RET:Surfers Paradise} return in one booking. It is about two hours each way, so most Gold Coast visitors book the return.'],
       ['Are zoo tickets included?', 'No — we are the transport only. Buy entry from Australia Zoo, and check its website for the day’s opening hours before you set the pick-up time.'],
       ['Can the car wait for us all day?', 'Yes — that is the Glass House Mountains, Australia Zoo and Maleny day tour, priced for the whole day with the car and chauffeur staying with you. A return booking is cheaper if you only need the drop-off and the pick-up.'],

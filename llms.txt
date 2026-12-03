@@ -22,7 +22,7 @@
 
 ## Fleet (own vehicles)
 
-- Sedan (1–3), SUV (1–4), people mover (1–7), luxury sedan (1–3)
+- Sedan (1–3), SUV (1–4), people mover (1–6), luxury sedan (1–3)
 - Mercedes V-Class luxury minivan (1–6)
 - Mercedes Sprinter 10-seater and 14-seater
 - Mercedes Sprinter 18-seater
@@ -83,7 +83,7 @@ Indicative starting fares by vehicle:
 
 - Sedan, 1–3 passengers, 2 large bags — from AUD 80
 - SUV, 1–4 passengers, 4 bags — from AUD 90
-- People mover, 1–7 passengers, 6 bags — from AUD 100
+- People mover, 1–6 passengers, 5 bags — from AUD 100
 - Luxury sedan, 1–3 passengers, 2 large bags — from AUD 105
 - Luxury minivan, 1–6 passengers, 6 bags — from AUD 115
 - Mercedes Sprinter 10-seater, up to 10 passengers, 11 bags — from AUD 165
