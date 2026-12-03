@@ -2570,20 +2570,38 @@ ${FOOTER}
 `;
 }
 
-async function writeBlog() {
-  let feed;
-  try {
-    const r = await fetch(BLOG_FEED, { signal: AbortSignal.timeout(20000) });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    feed = await r.json();
-  } catch (e) {
-    /* A content service being down must not fail the whole site build. The
-       hand-written articles are committed, so /blog/ still works. */
-    console.warn('build-suburbs: blog feed unavailable (' + e.message
-      + '); /blog/ left exactly as committed');
-    return;
+/* 2 Dec 2026: the feed not answering used to be shrugged off ("/blog/ left
+   exactly as committed"). That build then went live without any of the feed's
+   articles, without their sitemap entries and without the Travel guides links
+   on the suburb pages, and nothing said so. Now the feed is asked several
+   times (the booking server may be restarting), and if it still gives no
+   usable answer the build stops, so the site that is already live stays up. */
+const FEED_TIMEOUT_MS = 30000;
+const FEED_PAUSES_MS = [5000, 10000, 20000, 30000];
+async function readFeed() {
+  let last;
+  for (let i = 0; i <= FEED_PAUSES_MS.length; i++) {
+    try {
+      const r = await fetch(BLOG_FEED, { signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) {
+      last = e;
+      if (i < FEED_PAUSES_MS.length) {
+        console.warn('build-suburbs: blog feed did not answer (' + e.message + '), try ' + (i + 1) + ' of '
+          + (FEED_PAUSES_MS.length + 1) + '; asking again in ' + (FEED_PAUSES_MS[i] / 1000) + ' s');
+        await new Promise((done) => setTimeout(done, FEED_PAUSES_MS[i]));
+      }
+    }
   }
-  const fed = Array.isArray(feed && feed.articles) ? feed.articles : [];
+  throw new Error('the blog feed did not answer in ' + (FEED_PAUSES_MS.length + 1) + ' tries (' + last.message + ')');
+}
+
+async function writeBlog() {
+  const feed = await readFeed();
+  if (!feed || !Array.isArray(feed.articles)) throw new Error('the blog feed answered without an article list');
+  const fed = feed.articles;
+  if (!fed.length) throw new Error('the blog feed answered with no articles in it');
   const list = fed.filter((a) => !ARTICLE_BLOCK.has(blogSlug(a.slug)));
   if (fed.length !== list.length) console.log(`build-suburbs: blog, ${fed.length - list.length} feed article(s) held back by data/article-block.json`);
   if (!list.length) { console.log('build-suburbs: blog feed has no articles; /blog/ left as committed'); return; }
@@ -3010,10 +3028,23 @@ function chatPass() {
 }
 
 /* Last, because it appends to the sitemap the block above has just written,
-   and awaits a network call. Never allowed to fail the build. The guide
-   links run after it either way, so committed articles are still linked when
-   the feed is down. */
-writeBlog().catch((e) => console.warn('build-suburbs: blog step failed (' + e.message + ')'))
+   and awaits a network call. If the blog step fails the build stops here with
+   a non-zero exit, so the host does not publish a site that has lost its feed
+   articles and guide links. ALLOW_BUILD_WITHOUT_BLOG_FEED=1 is the deliberate
+   way round that, for the day the site has to change while the feed is down. */
+writeBlog().catch((e) => {
+    if (process.env.ALLOW_BUILD_WITHOUT_BLOG_FEED === '1') {
+      console.warn('build-suburbs: blog step failed (' + e.message + '); going ahead WITHOUT the feed articles'
+        + ' because ALLOW_BUILD_WITHOUT_BLOG_FEED=1 is set');
+      return;
+    }
+    /* exit only once the reason has been written out: on the build host the
+       log is a pipe, and exiting straight after console.error can lose it */
+    process.exitCode = 1;
+    return new Promise(() => process.stderr.write('build-suburbs: BUILD REFUSED: ' + e.message
+      + '. Nothing is published; the site that is live now stays as it is. Run the build again once '
+      + BLOG_FEED + ' answers.\n', () => process.exit(1)));
+  })
   .then(() => { try { fillGuides(); } catch (e) { console.warn('build-suburbs: guides step failed (' + e.message + ')'); } })
   .then(() => { try { splitCards(); } catch (e) { console.warn('build-suburbs: card step failed (' + e.message + ')'); } })
   .then(() => { try { footerPass(); } catch (e) { console.warn('build-suburbs: footer step failed (' + e.message + ')'); } })
