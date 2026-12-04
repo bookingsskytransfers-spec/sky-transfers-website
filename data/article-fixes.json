@@ -1334,5 +1334,30 @@
   "slug": "safe-airport-transport-for-families",
   "find": "A group of eight with six suitcases needs a people mover or a van, not two cars",
   "replace": "A group of eight with six suitcases needs a 10-seat Sprinter, not two cars"
+ },
+ {
+  "slug": "brisbane-airport-chauffeur-to-city",
+  "find": "a people mover holds six or more bags plus a pram",
+  "replace": "a people mover holds five large bags"
+ },
+ {
+  "slug": "gold-coast-airport-transfer-car-seats",
+  "find": "(sedan, SUV, seven-seater)",
+  "replace": "(sedan, SUV, people mover)"
+ },
+ {
+  "slug": "safe-airport-transport-for-families",
+  "find": "SUV or people mover</td>\n<td style=\"padding:12px 16px; border-bottom:1px solid #e5e7eb;\">4-6 large bags</td>",
+  "replace": "SUV or people mover</td>\n<td style=\"padding:12px 16px; border-bottom:1px solid #e5e7eb;\">4-5 large bags</td>"
+ },
+ {
+  "slug": "airport-transfer-costs-event-budgets",
+  "find": "A people mover that seats seven but carries four with luggage is a seven-seat rate for a four-person job.",
+  "replace": "A people mover that seats six but carries four with luggage is a six-seat rate for a four-person job."
+ },
+ {
+  "slug": "event-shuttle-pricing-event-shuttle-service-pricing-factors",
+  "find": "People mover</td>\n<td style=\"padding:12px 16px; border-bottom:1px solid #e5e7eb;\">5-7 guests, families</td>",
+  "replace": "People mover</td>\n<td style=\"padding:12px 16px; border-bottom:1px solid #e5e7eb;\">5-6 guests, families</td>"
  }
 ]

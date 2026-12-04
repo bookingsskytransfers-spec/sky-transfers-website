@@ -40,7 +40,7 @@ const SITE    = 'https://www.skytransfers.com.au';
 const RETURN_DISCOUNT = 0.10;
 const returnFare = (f) => Math.round(f * 2 * (1 - RETURN_DISCOUNT));
 const DIR     = 'airport-transfers';
-const LASTMOD = '2026-11-02';               // bump when the template or the copy changes
+const LASTMOD = '2026-12-04';               // bump when the template or the copy changes
 /* Route-led suburb pages (27 Nov 2026). The pages named here lead with ONE
    route - the airport the page already names first - and put that route's
    exact sedan fare and measured drive time in the title, the description,
@@ -56,9 +56,9 @@ const LASTMOD = '2026-11-02';               // bump when the template or the cop
 const TRIAL = new Set(["Molendinar","Labrador","Helensvale","Kallangur","Eagleby","Ripley","Tewantin","Minyama","Highfields","Bribie Island"]);
 /* Trial pages that lead with Gold Coast Airport rather than the first-named airport. */
 const TRIAL_OOL_FIRST = new Set([]);
-const TRIAL_LASTMOD = '2026-11-27';
+const TRIAL_LASTMOD = '2026-12-04';
 /* Pages whose title names Gold Coast Airport first (see oolFirst below). */
-const OOL_FIRST_LASTMOD = '2026-11-29';
+const OOL_FIRST_LASTMOD = '2026-12-04';
 const OUT     = path.join(ROOT, DIR);
 
 // ---------------------------------------------------------------------------
@@ -1377,7 +1377,7 @@ function p2pFares(a, b, kmRaw) {
 let ATTRACTIONS = [];
 try { ATTRACTIONS = require(path.join(ROOT, 'data', 'attractions.js')); }
 catch (e) { console.warn('build-suburbs: no data/attractions.js, skipping attraction pages (' + e.message + ')'); }
-const ATTR_LASTMOD = '2026-11-02';
+const ATTR_LASTMOD = '2026-12-04';
 
 function attractionPage(a) {
   const p = placeByName[a.suburb];
