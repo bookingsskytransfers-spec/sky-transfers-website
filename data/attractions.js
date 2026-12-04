@@ -237,7 +237,7 @@ module.exports = [
     themePark: false,
     descTail: 'Day return 10% off.',
     stayHtml: 'Want the car and chauffeur with you all day? See the <a href="/glass-house-mountains-australia-zoo-day-tour.html">Glass House Mountains, Australia Zoo and Maleny day tour</a>.',
-    lastmod: '2026-11-02',
+    lastmod: '2026-12-04',
     venues: [
       { name: 'Australia Zoo', ool: { m: 175959, s: 7276 }, bne: { m: 75160, s: 3348 } },
     ],

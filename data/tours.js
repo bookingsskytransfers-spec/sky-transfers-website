@@ -24,7 +24,7 @@
 module.exports = [
   {
     slug: 'glass-house-mountains-australia-zoo-day-tour',
-    lastmod: '2026-11-02',
+    lastmod: '2026-12-04',
     name: 'Glass House Mountains, Australia Zoo and Maleny',
     title: 'Glass House Mountains, Australia Zoo & Maleny Day Tour',
     h1: 'Glass House Mountains, Australia Zoo and Maleny private day tour',
@@ -86,7 +86,7 @@ module.exports = [
        Paradise and the Brisbane CBD. No tasting fees or opening hours on the
        page: they are the venues' to change. */
     slug: 'tamborine-mountain-winery-tours',
-    lastmod: '2026-11-29',
+    lastmod: '2026-12-04',
     name: 'Tamborine Mountain wineries',
     title: 'Tamborine Mountain Winery Tours | Private Car & Chauffeur',
     h1: 'Tamborine Mountain winery tour by private car and chauffeur',
