@@ -886,6 +886,12 @@
         j.payState === "paid" ? (j.balance ? "Paid · $" + j.balance + " owing" : "Paid") : j.payState === "confirmed" ? "Confirmed · unpaid" : "Request — not confirmed"));
     } else {
       top.appendChild(el("span", "chip " + j.source, (j.source === "agent" ? "Agent: " : "") + (j.account || "Account") + (j.accountRef ? " · " + j.accountRef : "")));
+      /* Where the money is on a job billed on account (5 Dec 2026): not
+         invoiced, invoiced or paid - beside it the way a website booking
+         says paid or unpaid. */
+      if (j.billState) top.appendChild(el("span", "chip" + (j.billState === "paid" ? " ok" : j.billState === "invoiced" ? "" : " unpaid"),
+        j.billState === "paid" ? (j.paidByCard ? "Paid by card" : j.invoiceNumber ? "Paid · " + j.invoiceNumber : "Paid")
+          : j.billState === "invoiced" ? "Invoiced" + (j.invoiceNumber ? " · " + j.invoiceNumber : "") : "Not invoiced"));
       /* Not a Check - it can be driven - but it can't be invoiced at $0. */
       if (j.source === "account" && !j.price) top.appendChild(el("span", "chip unpaid", "Price to add"));
     }
