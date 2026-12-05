@@ -2054,7 +2054,7 @@ function writeFaresJson() {
       sedan_by_road_km: {
         gold_coast: P2P.gc,
         brisbane:   P2P.bne,
-        note: 'Each pair is [up to km, sedan fare]. A trip with one end in each city uses the Brisbane ladder. Beyond 85 km is quoted by hand.',
+        note: 'Each pair is [up to km, sedan fare]. A trip with one end in each city uses the Brisbane ladder. Beyond 85 km, or from a suburb that is not on the list, the quote endpoint returns a fixed price set by the road distance, up to 300 km.',
       },
       class_adders_in_fares_array_order: P2P.adders.concat([null]),
       outer_zone_loading: P2P.loading,
