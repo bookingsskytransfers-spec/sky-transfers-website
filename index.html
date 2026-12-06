@@ -949,11 +949,11 @@
 
   .stats-band{background:linear-gradient(180deg,#101828 0%,#1C2A47 100%);color:var(--navy-text);
     margin-top:46px;padding:34px 18px;border-top:1px solid rgba(217,180,74,.35);border-bottom:1px solid rgba(217,180,74,.35)}
-  .stats-in{max-width:1020px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:18px;text-align:center}
+  .stats-in{max-width:1020px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:18px;text-align:center}
   .stat b{display:block;font-family:"Marcellus",Georgia,serif;font-weight:400;font-size:clamp(30px,4.4vw,46px);
     color:#E2C46B;line-height:1.1;font-variant-numeric:lining-nums}
   .stat span{display:block;font-size:12.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;opacity:.82;margin-top:6px}
-  @media (max-width:620px){.stats-in{grid-template-columns:1fr 1fr;row-gap:26px}}
+  @media (max-width:620px){.stats-in{gap:10px}.stat span{letter-spacing:.06em}}
 
   .why-split{background:linear-gradient(180deg,#101828 0%,#1C2A47 100%);color:var(--navy-text);
     margin-top:60px;padding:60px 18px}
@@ -1029,7 +1029,7 @@
       <span class="chip"><b>✓</b> Any group size</span>
       <span class="chip"><b>✓</b> 24/7</span>
     </div>
-    <p class="hero-rating">★ 4.8 on Google · 10+ years on the road · 15,000+ happy customers every year</p>
+    <p class="hero-rating">★ 4.8 on Google · 10+ years on the road</p>
   </div>
 </header>
 
@@ -2796,7 +2796,6 @@ function buildRequest(){
 <div class="stats-band" id="numbers" aria-label="Sky Transfers in numbers">
   <div class="stats-in">
     <div class="stat"><b>4.8★</b><span>Google rating</span></div>
-    <div class="stat"><b>15,000+</b><span>Travellers a year</span></div>
     <div class="stat"><b>10+</b><span>Years on the road</span></div>
     <div class="stat"><b>24/7</b><span>Bookings &amp; dispatch</span></div>
   </div>
@@ -2942,7 +2941,7 @@ function buildRequest(){
 
 <section class="block" id="reviews">
   <p class="kick">What customers say</p>
-  <h2>Trusted by 15,000+ travellers every year</h2>
+  <h2>Trusted by travellers across the Gold Coast and Brisbane</h2>
   <p style="margin:4px 0 0"><a href="https://www.google.com/maps?cid=9657905201752242057" target="_blank" rel="noopener" style="display:inline-block;border:1.5px solid var(--gold);color:var(--gold-deep);font-weight:700;font-size:14px;padding:9px 16px;border-radius:8px;text-decoration:none">★ 4.8 on Google · Read the reviews</a></p>
   <div class="why-grid" style="margin-top:16px">
     <div class="why quote"><span class="stars" aria-label="5 stars">★★★★★</span><p>“Every pickup was on time and the whole experience was completely hassle-free.”</p><h3>— Ram</h3></div>
