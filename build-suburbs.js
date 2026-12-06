@@ -2469,6 +2469,9 @@ function fixArticle(a) {
   /* a review count written into an article goes stale the day it is
      published: "4.8 on Google (29 reviews)" keeps the rating, drops the count */
   h = h.replace(/(on Google)\s*(?:\(\d[\d,]*\s+reviews?\)|(?:across|from|over|with)\s+\d[\d,]*\s+reviews?)/gi, '$1');
+  /* 6 Dec 2026: the "15,000 customers a year" line is no longer published anywhere;
+     articles written before that still carry it, so the clause is dropped here */
+  h = h.replace(/(?:,?\s+and\s+)?(?:serv(?:es?|ing)|carr(?:y|ies|ying)|mov(?:es?|ing))\s+(?:more\s+than\s+|over\s+)?15,000\+?\s+(?:happy\s+)?(?:customers|travellers|travelers|passengers|guests)\s+(?:a|every|each|per)\s+year/gi, '');
   return h;
 }
 const AREA_PLACES = {
