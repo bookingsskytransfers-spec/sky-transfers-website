@@ -1359,5 +1359,10 @@
   "slug": "event-shuttle-pricing-event-shuttle-service-pricing-factors",
   "find": "People mover</td>\n<td style=\"padding:12px 16px; border-bottom:1px solid #e5e7eb;\">5-7 guests, families</td>",
   "replace": "People mover</td>\n<td style=\"padding:12px 16px; border-bottom:1px solid #e5e7eb;\">5-6 guests, families</td>"
+ },
+ {
+  "slug": "oxenford-guide-attractions-getting-around-airport-transfers",
+  "find": "Sky Transfers offers a fixed price of $195 per vehicle for the Brisbane Airport to Gold Coast route, which covers roughly 86 km and takes about 60 to 75 minutes depending on traffic, with tolls and GST included. You can see the <a href=\"/brisbane-airport-to-gold-coast.html\">Brisbane Airport to Gold Coast pricing and travel times</a> side by side before booking. The Gold Coast to Brisbane Airport leg is priced identically, which makes return trips easy to budget.",
+  "replace": "Sky Transfers has a fixed price between Brisbane Airport and Oxenford from $210 per vehicle in a sedan, with tolls and GST included. The drive is 69 km and takes about 46 minutes in normal traffic. You can see <a href=\"/airport-transfers/oxenford.html\">the Oxenford fare for every vehicle</a> before booking, or compare other suburbs on the <a href=\"/brisbane-airport-to-gold-coast.html\">Brisbane Airport to Gold Coast pricing and travel times</a> page. The trip from Oxenford back to Brisbane Airport is the same price, which makes return trips easy to budget."
  }
 ]
