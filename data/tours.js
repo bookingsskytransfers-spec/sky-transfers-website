@@ -86,7 +86,7 @@ module.exports = [
        Paradise and the Brisbane CBD. No tasting fees or opening hours on the
        page: they are the venues' to change. */
     slug: 'tamborine-mountain-winery-tours',
-    lastmod: '2026-12-04',
+    lastmod: '2026-12-09',
     name: 'Tamborine Mountain wineries',
     title: 'Tamborine Mountain Winery Tours | Private Car & Chauffeur',
     h1: 'Tamborine Mountain winery tour by private car and chauffeur',
@@ -101,10 +101,10 @@ module.exports = [
       priceExtra: 'tastings and lunch extra',
       occasion: 'Day tour: Tamborine Mountain wineries',
       notes: 'tasting times you have booked, a cellar door to add or swap',
-      related: [['/mercedes-sprinter-hire.html', 'Mercedes Sprinter hire'], ['/christmas-party-transport-gold-coast.html', 'Christmas party transport']],
+      related: [['/mercedes-sprinter-hire.html', 'Mercedes Sprinter hire'], ['/luxury-minibus-hire.html', 'Luxury minibus hire'], ['/christmas-party-transport-gold-coast.html', 'Christmas party transport']],
     },
     near: ['Surfers Paradise', 'Broadbeach', 'Main Beach', 'Southport', 'Brisbane CBD'],
-    guides: ['planning-winery-tour-stops-for-a-group', 'christmas-parties-tamborine-winery-tours-transfers-guide', 'party-bus-vs-minibus-winery-tour-transport'],
+    guides: ['planning-winery-tour-stops-for-a-group', 'what-happens-during-a-winery-tour', 'winery-tour-with-lunch-options', 'questions-to-ask-on-a-winery-tour', 'party-bus-vs-minibus-winery-tour-transport', 'christmas-parties-tamborine-winery-tours-transfers-guide'],
     stops: {
       witches: { name: 'Witches Falls Winery', where: 'North Tamborine', text: 'The first tasting of the day, at the cellar door on Main Western Road.', ticket: true },
       mason: { name: 'Mason Wines', where: 'North Tamborine', text: 'A second cellar door, two minutes away on Hartley Road.', ticket: true },
