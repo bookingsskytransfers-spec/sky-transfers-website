@@ -2479,13 +2479,71 @@ const AREA_PLACES = {
   'Brisbane': ['Brisbane CBD', 'Fortitude Valley', 'South Brisbane', 'Hamilton', 'Chermside', 'Springfield'],
   'Brisbane cruise': ['Brisbane CBD', 'Fortitude Valley', 'South Brisbane', 'Hamilton', 'New Farm', 'Ascot'],
 };
+/* 9 Dec 2026 (linking audit): 40 of 69 articles were linked from no service
+   page, and the cards under an article were the same six group pages or six
+   suburb pages whatever it was about - ten winery articles never reached the
+   winery tour page, four chauffeur articles never reached the chauffeur page.
+   An article now leads with the service pages for its own subject, and its
+   three "more articles" are on the same subject before anything else. */
+const TOPIC_CARD = {
+  winery: '<a href="/tamborine-mountain-winery-tours.html">Tamborine Mountain winery tour<span>Private car and chauffeur for the day</span></a>',
+  wedding: '<a href="/wedding-transfers.html">Wedding transfers<span>Guest shuttles and bridal cars</span></a>',
+  luxbus: '<a href="/luxury-minibus-hire.html">Luxury minibus hire<span>V-Class and Sprinters, chauffeur included</span></a>',
+  sprinter: '<a href="/mercedes-sprinter-hire.html">Mercedes Sprinter hire<span>10, 14 and 18 seats</span></a>',
+  two: '<a href="/sprinter-or-two-people-movers.html">One Sprinter or two people movers?<span>Groups of 8 to 18</span></a>',
+  corporate: '<a href="/corporate-transfers.html">Corporate transfers<span>Accounts and monthly invoicing</span></a>',
+  chauffeur: '<a href="/chauffeur-service.html">Chauffeur service<span>By the hour, as directed</span></a>',
+  gccec: '<a href="/gold-coast-convention-centre-transfers.html">Gold Coast Convention Centre transfers<span>Broadbeach, both airports</span></a>',
+  cruise: '<a href="/cruise-transfers.html">Brisbane Cruise Terminal<span>Fixed fares, door to ship</span></a>',
+  cruisegc: '<a href="/gold-coast-to-brisbane-cruise-terminal.html">Gold Coast to the cruise terminal<span>Brisbane sailings, door to ship</span></a>',
+  luggage: '<a href="/luggage-guide.html">Luggage guide<span>What fits in each vehicle</span></a>',
+  events: '<a href="/event-transfers.html">Event transfers<span>Concerts, race days, conferences</span></a>',
+  partners: '<a href="/partners.html">Travel agents &amp; DMCs<span>Trade accounts</span></a>',
+  rideshare: '<a href="/rideshare-or-transfer.html">Rideshare or transfer?<span>An honest comparison</span></a>',
+  parks: '<a href="/theme-park-transfers.html">Theme park transfers<span>Movie World, Dreamworld, Sea World</span></a>',
+};
+/* first match is the article's subject for "more articles"; every match adds its cards */
+const ARTICLE_TOPICS = [
+  ['wedding', /wedding/, ['wedding', 'luxbus', 'sprinter']],
+  ['cruise', /cruise/, ['cruise', 'cruisegc', 'luggage']],
+  ['winepack', /wine.*(?:bottle|shipping|suitcase|flight)|(?:bottle|pack).*wine/, ['winery', 'luggage']],
+  ['winery', /winer|vineyard|wine.tour/, ['winery', 'luxbus', 'sprinter']],
+  ['corporate', /corporate|executive|conference|tax.deduction|receipt|expense/, ['corporate', 'chauffeur', 'gccec']],
+  ['chauffeur', /chauffeur/, ['chauffeur', 'corporate']],
+  ['events', /event|shuttle|guest.transport/, ['events', 'luxbus', 'sprinter']],
+  ['groups', /group|12.passengers/, ['sprinter', 'two', 'luggage']],
+  ['agents', /travel.agent/, ['partners']],
+  ['parks', /oxenford|theme.park/, ['parks']],
+  ['families', /car.seat|famil/, ['parks']],
+  ['compare', /rideshare|surge|transfer.options|transport.options/, ['rideshare']],
+];
+function articleTopics(x) {
+  const t = (String(x.slug || '') + ' ' + String(x.title || '')).toLowerCase();
+  const hit = ARTICLE_TOPICS.filter(([, re]) => re.test(t));
+  /* nothing more particular: the airport it is about */
+  const area = /brisbane/.test(t) && !/gold.coast/.test(t) ? 'bne' : /gold.coast|surfers|coolangatta|broadbeach|hope.island/.test(t) && !/brisbane/.test(t) ? 'gc' : '';
+  return { keys: hit.map((h) => h[0]).concat(area || [], 'airport'), cards: [...new Set(hit.flatMap((h) => h[2]))].slice(0, 4).map((k) => TOPIC_CARD[k]) };
+}
+/* An article's subject, for "more articles": its first subject that at least
+   four articles share, so a subject with one or two articles (weddings, travel
+   agents) joins the next one down instead of being left with nobody linking to it. */
+const TOPIC_KEYS = new WeakMap();
+function topicKeyMap(all) {
+  if (!TOPIC_KEYS.has(all)) {
+    const cand = all.map((x) => articleTopics(x).keys), n = {};
+    cand.forEach((ks) => ks.forEach((k) => { n[k] = (n[k] || 0) + 1; }));
+    TOPIC_KEYS.set(all, new Map(all.map((x, j) => [x.slug, cand[j].find((k) => n[k] >= 4) || 'airport'])));
+  }
+  return TOPIC_KEYS.get(all);
+}
 function relatedBlock(a, all) {
   const group = isGroupDay(a);
   const t = (String(a.slug || '') + ' ' + String(a.title || '')).toLowerCase();
+  const topic = articleTopics(a);
   const areas = /cruise/.test(t) && !/gold.coast/.test(t) ? ['Brisbane cruise'] : /brisbane/.test(t) && !/gold.coast/.test(t) ? ['Brisbane'] : /gold.coast|surfers|coolangatta/.test(t) && !/brisbane/.test(t) ? ['Gold Coast'] : ['Gold Coast', 'Brisbane'];
   const per = areas.length === 1 ? 6 : 3;
   const sub = areas.flatMap((ar) => AREA_PLACES[ar].map((n) => places.find((p) => p.name === n)).filter(Boolean).slice(0, per));
-  const links = group ? [
+  const base = group ? [
     '<a href="/christmas-party-transport-gold-coast.html">Christmas party transport<span>V-Class, Sprinters and the coach</span></a>',
     '<a href="/charters.html">Minibus &amp; coach charters<span>Half and full day rates</span></a>',
     '<a href="/minibus-hire-gold-coast.html">Minibus hire, Gold Coast<span>Fixed fares by suburb</span></a>',
@@ -2493,9 +2551,19 @@ function relatedBlock(a, all) {
     '<a href="/fleet.html">Our fleet<span>Sedan to 53-seat coach</span></a>',
     '<a href="/event-transfers.html">Event transfers<span>Concerts, race days, conferences</span></a>',
   ] : sub.map((p) => `<a href="${esc(p.url)}">${esc(p.name)} airport transfers<span>Fixed fares, both airports</span></a>`);
+  /* the subject's own pages first, then the general ones, eight cards at most */
+  const hrefOf = (c) => (/href="([^"]+)"/.exec(c) || [])[1];
+  const links = topic.cards.concat(base).filter((c, j, arr) => arr.findIndex((y) => hrefOf(y) === hrefOf(c)) === j).slice(0, 8);
   if (/seat|famil|child|kid/.test(t)) links.unshift('<a href="/child-seats.html">Child and baby seats<span>Fitted for you, booked online</span></a>');
   const i = all.findIndex((x) => x.slug === a.slug);
-  const more = all.length > 1 ? [1, 2, 3].map((k) => all[(i + k) % all.length]).filter((x, j, arr) => x.slug !== a.slug && arr.findIndex((y) => y.slug === x.slug) === j) : [];
+  /* same subject first, taken in turn round the subject's own list so the
+     links spread evenly; then the next ones in the feed as before */
+  const keyOf = topicKeyMap(all), myKey = keyOf.get(a.slug);
+  const peers = myKey ? all.filter((x) => keyOf.get(x.slug) === myKey) : [];
+  const pi = peers.findIndex((x) => x.slug === a.slug);
+  const pick = (pi === -1 ? [] : [1, 2, 3].map((k) => peers[(pi + k) % peers.length]))
+    .concat(all.length > 1 ? [1, 2, 3, 4, 5, 6].map((k) => all[(i + k) % all.length]) : []);
+  const more = pick.filter((x, j, arr) => x && x.slug !== a.slug && arr.findIndex((y) => y.slug === x.slug) === j).slice(0, 3);
   return `
   <h2>Keep reading</h2>
   <div class="related">
@@ -2701,40 +2769,52 @@ if (written !== places.length) { console.error('build-suburbs: page count mismat
    content service removes can never leave a broken link behind, and a page
    whose articles are all missing simply shows nothing. */
 const GUIDES = {
-  'gold-coast-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'gold-coast-airport-transfer-car-seats', 'gold-coast-airport-transport-options-with-luggage', 'getting-to-surfers-paradise-after-midnight', 'gold-coast-airport-surfers-paradise-travel-time'],
+  'gold-coast-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'gold-coast-airport-transfer-car-seats', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'getting-to-surfers-paradise-after-midnight', 'gold-coast-airport-surfers-paradise-travel-time'],
   'brisbane-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'reliable-airport-pickup-brisbane-flight-tracking', 'what-happens-if-flight-delayed'],
   'brisbane-airport-to-gold-coast.html': ['gold-coast-to-brisbane-airport-what-time-to-leave', 'fixed-price-airport-transfers-brisbane-benefits'],
   'cheapest-gold-coast-to-brisbane-airport.html': ['gold-coast-to-brisbane-airport-what-time-to-leave', 'fixed-price-airport-transfers-brisbane-benefits'],
-  'cruise-transfers.html': ['booking-private-transport-brisbane-cruise-terminal', 'seamless-airport-transfers-for-cruise-passengers'],
-  'gold-coast-airport-to-surfers-paradise.html': ['gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-airport-transport-options-with-luggage', 'book-private-airport-transfer-gold-coast', 'getting-to-surfers-paradise-after-midnight', 'gold-coast-airport-surfers-paradise-travel-time'],
-  [DIR + '/surfers-paradise.html']: ['gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-airport-arrivals-guide', 'getting-to-surfers-paradise-after-midnight', 'gold-coast-airport-surfers-paradise-travel-time'],
-  'corporate-transfers.html': ['how-to-manage-corporate-travel-expenses-for-airport-transport', 'brisbane-airport-chauffeur-corporate-travel'],
-  'event-transfers.html': ['party-bus-vs-minibus-winery-tour-transport', 'planning-winery-tour-stops-for-a-group'],
+  'cruise-transfers.html': ['booking-private-transport-brisbane-cruise-terminal', 'airport-transfer-group-luggage-planning'],
+  'gold-coast-to-brisbane-cruise-terminal.html': ['booking-private-transport-brisbane-cruise-terminal', 'airport-transfer-group-luggage-planning', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  'gold-coast-airport-to-surfers-paradise.html': ['gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'surfers-paradise-beaches-attractions-and-getting-there', 'getting-to-surfers-paradise-after-midnight', 'gold-coast-airport-surfers-paradise-travel-time'],
+  [DIR + '/surfers-paradise.html']: ['gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-airport-arrivals-guide', 'getting-to-surfers-paradise-after-midnight', 'gold-coast-airport-surfers-paradise-travel-time', 'surfers-paradise-beaches-attractions-and-getting-there'],
+  'corporate-transfers.html': ['how-to-manage-corporate-travel-expenses-for-airport-transport', 'brisbane-airport-chauffeur-corporate-travel', 'conference-transport-organise-chauffeur-transport-brisbane-conference', 'executive-transfers-brisbane-gold-coast', 'corporate-airport-transfer-tax-deductions', 'audit-ready-airport-transfer-receipts'],
+  'event-transfers.html': ['event-shuttle-pricing-event-shuttle-service-pricing-factors', 'event-transport-quote-inclusions-exclusions', 'airport-transfer-costs-event-budgets', 'party-bus-vs-minibus-winery-tour-transport', 'planning-winery-tour-stops-for-a-group'],
   'minibus-hire-gold-coast.html': ['party-bus-vs-minibus-winery-tour-transport', 'planning-winery-tour-stops-for-a-group'],
-  'child-seats.html': ['gold-coast-airport-transfer-car-seats', 'safe-airport-transport-for-families'],
-  'chauffeur-service.html': ['guaranteed-on-time-airport-chauffeur-service-guide', 'brisbane-airport-chauffeur-corporate-travel', 'wheelchair-airport-transfers-chauffeur-service', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'real-time-flight-tracking-airport-transfers'],
-  'rideshare-or-transfer.html': ['avoid-surge-pricing-airport-rides', 'fixed-price-airport-transfers-brisbane-benefits'],
-  'brisbane-cbd-airport-transfers.html': ['brisbane-airport-chauffeur-to-city'],
-  [DIR + '/brisbane-cbd.html']: ['brisbane-airport-chauffeur-to-city', 'brisbane-airport-domestic-or-international-pickup'],
-  'faq.html': ['what-happens-if-flight-delayed', 'how-to-book-reliable-airport-transfers'],
+  'child-seats.html': ['gold-coast-airport-transfer-car-seats', 'safe-airport-transport-for-families', 'brisbane-airport-car-seats-private-transfer-vs-rideshare'],
+  'chauffeur-service.html': ['guaranteed-on-time-airport-chauffeur-service-guide', 'brisbane-airport-chauffeur-corporate-travel', 'wheelchair-airport-transfers-chauffeur-service', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'real-time-flight-tracking-airport-transfers', 'brisbane-airport-chauffeur-to-city'],
+  'rideshare-or-transfer.html': ['avoid-surge-pricing-airport-rides', 'fixed-price-airport-transfers-brisbane-benefits', 'brisbane-airport-car-seats-private-transfer-vs-rideshare', 'top-5-airport-transfer-options-brisbane'],
+  'brisbane-cbd-airport-transfers.html': ['brisbane-airport-chauffeur-to-city', 'how-to-get-around-brisbane-city', 'brisbane-airport-south-bank-brisbane-airport-to-south-bank-transport-options'],
+  [DIR + '/brisbane-cbd.html']: ['brisbane-airport-chauffeur-to-city', 'brisbane-airport-domestic-or-international-pickup', 'how-to-get-around-brisbane-city'],
+  'faq.html': ['what-happens-if-flight-delayed', 'how-to-book-reliable-airport-transfers', 'phone-email-whatsapp-booking-airport-transfers', 'airport-transfer-hidden-fees-in-australia-airport-transfer-hidden-fees-2026'],
+  /* 9 Dec 2026 (linking audit): 40 of 69 articles were linked from no service page,
+     and these pages carried no guides at all. */
+  'wedding-transfers.html': ['how-to-organise-wedding-guest-transport', 'gold-coast-airport-chauffeur-with-meet-and-greet'],
+  'luxury-minibus-hire.html': ['how-to-organise-wedding-guest-transport', 'planning-winery-tour-stops-for-a-group', 'group-airport-transfer-12-passengers'],
+  'mercedes-sprinter-hire.html': ['group-airport-transfer-12-passengers', 'airport-transfer-group-luggage-planning', 'hotel-airport-shuttle-booking-large-groups'],
+  'sprinter-or-two-people-movers.html': ['group-airport-transfer-12-passengers', 'how-to-arrange-airport-pickup-for-hotel-group'],
+  'luggage-guide.html': ['airport-transfer-group-luggage-planning', 'group-airport-transfer-12-passengers'],
+  [DIR + '/oxenford.html']: ['oxenford-guide-attractions-getting-around-airport-transfers', 'gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-car-seats'],
+  [DIR + '/hope-island.html']: ['hope-island-guide-getting-there-getting-around-things-to-do', 'gold-coast-airport-arrivals-guide', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  [DIR + '/broadbeach.html']: ['is-broadbeach-worth-visiting-gold-coast', 'gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel'],
+  [DIR + '/south-brisbane.html']: ['brisbane-airport-south-bank-brisbane-airport-to-south-bank-transport-options', 'brisbane-airport-domestic-or-international-pickup', 'how-to-get-around-brisbane-city'],
   /* 10 Nov 2026: 33 of 48 service pages linked to no article, and 11 articles
      were linked from no service page. */
   'partners.html': ['how-do-travel-agents-book-airport-transfers-for-clients', 'how-to-manage-corporate-travel-expenses-for-airport-transport'],
-  'theme-park-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats', 'gold-coast-airport-arrivals-guide'],
+  'theme-park-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats', 'gold-coast-airport-arrivals-guide', 'oxenford-guide-attractions-getting-around-airport-transfers'],
   'byron-bay-transfers.html': ['gold-coast-airport-arrivals-guide', 'what-happens-if-flight-delayed', 'brisbane-airport-to-coolangatta'],
   'point-to-point-transfers.html': ['getting-to-surfers-paradise-after-midnight', 'avoid-surge-pricing-airport-rides', '7-steps-compare-airport-transfer-quotes'],
   'minibus-hire-brisbane.html': ['booking-private-transport-brisbane-cruise-terminal', 'early-morning-brisbane-airport-transfer', 'christmas-parties-tamborine-winery-tours-transfers-guide'],
   'christmas-party-transport-gold-coast.html': ['christmas-parties-tamborine-winery-tours-transfers-guide', 'party-bus-vs-minibus-winery-tour-transport'],
-  'broadbeach-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
-  'main-beach-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transport-options-with-luggage', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
-  'burleigh-heads-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'book-private-airport-transfer-gold-coast', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  'broadbeach-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-to-brisbane-airport-what-time-to-leave', 'is-broadbeach-worth-visiting-gold-coast'],
+  'main-beach-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  'burleigh-heads-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-car-seats', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
   'coolangatta-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'brisbane-airport-to-coolangatta', '7-steps-compare-airport-transfer-quotes'],
   'sunshine-coast-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'what-happens-if-flight-delayed'],
   'toowoomba-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'what-happens-if-flight-delayed'],
   'ipswich-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'fixed-price-airport-transfers-brisbane-benefits'],
   'logan-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'gold-coast-to-brisbane-airport-what-time-to-leave', 'fixed-price-airport-transfers-brisbane-benefits'],
-  'movie-world-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats'],
-  'dreamworld-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats'],
+  'movie-world-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats', 'oxenford-guide-attractions-getting-around-airport-transfers'],
+  'dreamworld-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats', 'oxenford-guide-attractions-getting-around-airport-transfers'],
   'sea-world-transfers.html': ['safe-airport-transport-for-families', 'gold-coast-airport-transfer-car-seats'],
   'currumbin-wildlife-sanctuary-transfers.html': ['gold-coast-airport-arrivals-guide', 'safe-airport-transport-for-families'],
   'gold-coast-convention-centre-transfers.html': ['how-to-manage-corporate-travel-expenses-for-airport-transport', 'gold-coast-airport-chauffeur-with-meet-and-greet'],
@@ -2747,7 +2827,7 @@ const GUIDES = {
    the same from one build to the next. Only 2 of 422 suburb pages linked to
    an article before. */
 const SUBURB_GUIDES = {
-  gc: { first: 'gold-coast-airport-arrivals-guide', pool: ['gold-coast-to-brisbane-airport-what-time-to-leave', 'gold-coast-airport-transfer-car-seats', 'gold-coast-airport-transport-options-with-luggage', 'what-happens-if-flight-delayed', 'book-private-airport-transfer-gold-coast', '7-steps-compare-airport-transfer-quotes', 'avoid-surge-pricing-airport-rides', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'safe-airport-transport-for-families', 'real-time-flight-tracking-airport-transfers'] },
+  gc: { first: 'gold-coast-airport-arrivals-guide', pool: ['gold-coast-to-brisbane-airport-what-time-to-leave', 'gold-coast-airport-transfer-car-seats', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'what-happens-if-flight-delayed', 'how-to-book-reliable-airport-transfers', '7-steps-compare-airport-transfer-quotes', 'avoid-surge-pricing-airport-rides', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'safe-airport-transport-for-families', 'real-time-flight-tracking-airport-transfers'] },
   bne: { first: 'brisbane-airport-domestic-or-international-pickup', pool: ['early-morning-brisbane-airport-transfer', 'what-happens-if-flight-delayed', 'reliable-airport-pickup-brisbane-flight-tracking', 'fixed-price-airport-transfers-brisbane-benefits', 'brisbane-airport-to-coolangatta', 'brisbane-airport-to-cruise-terminal', '7-steps-compare-airport-transfer-quotes', 'how-to-book-reliable-airport-transfers', 'brisbane-airport-chauffeur-corporate-travel', 'safe-airport-transport-for-families'] },
 };
 function suburbGuides() {
