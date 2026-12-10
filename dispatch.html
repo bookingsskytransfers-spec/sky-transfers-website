@@ -425,7 +425,12 @@
         <div id="i-acc-msg" class="msg" hidden></div>
         <div class="summary" id="i-summary" style="margin:0 0 12px"></div>
         <!-- inactive accounts and suspended agents are hidden until this is ticked (18 Nov 2026) -->
-        <p style="margin:0 0 10px"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-weight:400;margin:0"><input type="checkbox" id="acc-show-off" style="width:auto"> Show inactive accounts and suspended agents <span class="muted" id="acc-off-n"></span></label></p>
+        <p style="margin:0 0 10px"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-weight:400;margin:0"><input type="checkbox" id="acc-show-off" style="width:auto"> Show inactive accounts, suspended agents and removed names <span class="muted" id="acc-off-n"></span></label></p>
+        <!-- names on jobs that are not accounts: tidy them from here (10 Dec 2026) -->
+        <div id="acc-unk-bar" class="msg" hidden>
+          <span id="acc-unk-txt"></span>
+          <span id="acc-unk-acts" style="display:inline-flex;gap:6px;flex-wrap:wrap;margin-top:8px"></span>
+        </div>
         <div class="scroll">
           <table class="tight">
             <thead><tr><th>Account</th><th class="num">Not invoiced yet</th><th class="num">Owing</th><th class="num">Overdue</th><th></th></tr></thead>
@@ -1425,12 +1430,18 @@
       s.appendChild(el("span", "chip", "Not invoiced: " + money(unb)));
       s.appendChild(el("span", "chip", "Owing: " + money(owing)));
       if (overdue) s.appendChild(el("span", "chip unpaid", "Overdue: " + money(overdue)));
-      PARTIES.concat((d.unknown || []).map(function(u){ return { type: "unknown", name: u.name, unbilledCount: u.unbilledCount, unbilled: u.unbilled, open: 0, overdue: 0, active: true }; }))
+      PARTIES.concat((d.unknown || []).slice().sort(function(a, b){ var x = String(a.name).toLowerCase(), y = String(b.name).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }).map(function(u){ return { type: "unknown", name: u.name, unbilledCount: u.unbilledCount, unbilled: u.unbilled, open: 0, overdue: 0, active: true }; }))
         .forEach(function(p){
           if (p.active === false) { offN++; if (!showOff) return; }
           shownN++;
           var tr = tb.insertRow(); if (p.active === false) tr.className = "off";
-          var c0 = tr.insertCell(); c0.appendChild(document.createTextNode(p.name + " "));
+          var c0 = tr.insertCell();
+          if (p.type === "unknown") {
+            var tk = el("input"); tk.type = "checkbox"; tk.className = "unk-tick"; tk.style.cssText = "width:auto;margin:0 8px 0 0;vertical-align:middle";
+            tk.setAttribute("aria-label", "Tick " + p.name); tk.__name = p.name; tk.addEventListener("change", unkCount);
+            c0.appendChild(tk);
+          }
+          c0.appendChild(document.createTextNode(p.name + " "));
           c0.appendChild(el("span", "chip " + (p.type === "agent" ? "agent" : p.type === "unknown" ? "unpaid" : "web"), p.type === "agent" ? "Agent" : p.type === "unknown" ? "Not set up" : "Account"));
           var c1 = tr.insertCell(); c1.className = "num"; c1.textContent = p.unbilledCount ? p.unbilledCount + " job" + (p.unbilledCount === 1 ? "" : "s") + " · " + money(p.unbilled) : "—";
           var c2 = tr.insertCell(); c2.className = "num"; c2.textContent = p.open ? money(p.open) : "—";
@@ -1438,7 +1449,11 @@
           var act = tr.insertCell(); act.style.whiteSpace = "nowrap";
           if (p.type === "unknown") {
             var su = el("button", "act", "Set up"); su.addEventListener("click", function(){ accountFormFill({ name: p.name }); });
-            act.appendChild(su);
+            act.appendChild(su); act.appendChild(document.createTextNode(" "));
+            /* a real account spelt another way, or not an account at all (10 Dec 2026) */
+            var sa = el("button", "act", "Same as\u2026"); sa.addEventListener("click", function(){ sameAs(p, act); });
+            act.appendChild(sa); act.appendChild(document.createTextNode(" "));
+            act.appendChild(armBtn("Remove", "Remove from list?", "danger", function(){ return hideNames([p.name]); }));
           } else {
             var iv = el("button", "act", "Invoice…"); iv.addEventListener("click", function(){
               $("in-party").value = p.type + ":" + p.key; $("i-new-card").scrollIntoView({ behavior: "smooth" }); showDraft();
@@ -1467,6 +1482,28 @@
             }
           }
         });
+      /* names taken off the list: shown, greyed, only when the box is ticked */
+      (d.removed || []).forEach(function(u){
+        offN++; if (!showOff) return;
+        shownN++;
+        var tr = tb.insertRow(); tr.className = "off";
+        var c0 = tr.insertCell(); c0.appendChild(document.createTextNode(u.name + " ")); c0.appendChild(el("span", "chip", "Removed"));
+        var c1 = tr.insertCell(); c1.className = "num"; c1.textContent = u.unbilledCount ? u.unbilledCount + " job" + (u.unbilledCount === 1 ? "" : "s") + " \u00b7 " + money(u.unbilled) : "\u2014";
+        tr.insertCell().textContent = "\u2014"; tr.insertCell().textContent = "\u2014";
+        var act = tr.insertCell(); act.style.whiteSpace = "nowrap";
+        var pb = el("button", "act", "Put back"); pb.addEventListener("click", function(){
+          pb.disabled = true;
+          api("/ops/account/unknown/show", { method: "POST", body: { name: u.name } })
+            .then(function(){ return loadBilling().then(function(){ show($("i-acc-msg"), u.name + " is back on the list.", true); }); })
+            .catch(function(err){ pb.disabled = false; show($("i-acc-msg"), err.message); });
+        });
+        act.appendChild(pb);
+      });
+      var unkN = (d.unknown || []).length;
+      $("acc-unk-bar").hidden = !unkN;
+      $("acc-unk-txt").textContent = unkN ? unkN + (unkN === 1 ? " name in red is" : " names in red are") + " written on jobs but " + (unkN === 1 ? "is not an account" : "are not accounts") +
+        ". \u201cSame as\u2026\u201d moves the jobs to the right account. \u201cRemove\u201d takes the name off this list; the jobs stay on the board. " : "";
+      unkCount();
       $("acc-off-n").textContent = offN ? "(" + offN + ")" : "(none)";
       if (!shownN) { var r0 = tb.insertRow(), c00 = r0.insertCell(); c00.colSpan = 5; c00.className = "muted"; c00.textContent = offN ? "Everything here is switched off — tick the box above to see it." : "No accounts yet."; }
       var sel = $("in-party"), keep = sel.value; sel.innerHTML = "";
@@ -1477,6 +1514,80 @@
     }).catch(function(err){ show($("i-acc-msg"), err.message); });
   }
   window.__loadBilling = loadBilling;
+
+  /* ---- names on jobs that are not accounts (10 Dec 2026) ---- */
+  function unkTicks(){ return Array.prototype.slice.call(document.querySelectorAll("#i-acc-rows .unk-tick")); }
+  function unkCount(){
+    var n = unkTicks().filter(function(c){ return c.checked; }).length, s = $("acc-unk-n");
+    if (s) s.textContent = n ? n + " ticked" : "";
+  }
+  function hideNames(names){
+    return api("/ops/account/unknown/hide", { method: "POST", body: { names: names } })
+      .then(function(r){ return loadBilling().then(function(){
+        show($("i-acc-msg"), "Removed " + r.count + " name" + (r.count === 1 ? "" : "s") + " from the list. Tick \u201cShow inactive accounts, suspended agents and removed names\u201d to see or put back.", true); }); })
+      .catch(function(err){ show($("i-acc-msg"), err.message); });
+  }
+  /* letters and digits only, for guessing which account a name is a spelling of */
+  function squashName(s){ return String(s || "").toLowerCase().replace(/&/g, "and").replace(/\b(pty|ltd|limited|the)\b/g, "").replace(/[^a-z0-9]/g, ""); }
+  function guessAccount(name, list){
+    var u = squashName(name), best = null, score = 0;
+    list.forEach(function(a){
+      var k = squashName(a.name), s = 0, i = 0;
+      if (!u || !k) return;
+      if (k === u) s = 1000;
+      else if (k.indexOf(u) !== -1 || u.indexOf(k) !== -1) s = 100 + Math.min(k.length, u.length);
+      else { while (i < k.length && i < u.length && k.charAt(i) === u.charAt(i)) i++; if (i >= 4) s = i; }
+      if (s > score) { score = s; best = a; }
+    });
+    return best;
+  }
+  function sameAs(p, cell){
+    var list = PARTIES.filter(function(a){ return a.type === "account" && a.active !== false; });
+    if (!list.length) { show($("i-acc-msg"), "There is no account to move these jobs to yet. Use Set up to make one."); return; }
+    cell.innerHTML = ""; cell.style.whiteSpace = "normal";
+    var sel = el("select"); sel.style.cssText = "width:auto;max-width:220px;display:inline-block;margin:0 6px 6px 0"; sel.setAttribute("aria-label", "Account for " + p.name);
+    /* nothing is picked unless the name plainly is one of the accounts */
+    sel.appendChild(new Option("Choose the account\u2026", ""));
+    list.forEach(function(a){ sel.appendChild(new Option(a.name, a.id)); });
+    var g = guessAccount(p.name, list); sel.value = g ? g.id : "";
+    cell.appendChild(sel);
+    cell.appendChild(armBtn("Move its jobs", "Move them \u2014 sure?", "", function(){
+      if (!sel.value) { show($("i-acc-msg"), "Choose which account " + p.name + " belongs to first."); return; }
+      return api("/ops/account/unknown/merge", { method: "POST", body: { name: p.name, into: sel.value } })
+        .then(function(r){ return loadBilling().then(function(){ mergedMsg(r); }); })
+        .catch(function(err){ show($("i-acc-msg"), err.message); });
+    }));
+    cell.appendChild(document.createTextNode(" "));
+    var no = el("button", "act", "Cancel"); no.addEventListener("click", function(){ loadBilling(); }); cell.appendChild(no);
+  }
+  function mergedMsg(r){
+    var m = $("i-acc-msg");
+    show(m, "Moved " + r.moved + " job" + (r.moved === 1 ? "" : "s") + " from " + r.name + " to " + r.into + ". ", true);
+    m.appendChild(armBtn("Undo", "Undo the move?", "", function(){
+      return api("/ops/account/unknown/unmerge", { method: "POST", body: { mergeId: r.mergeId } })
+        .then(function(x){ return loadBilling().then(function(){
+          show(m, "Put " + x.back + " job" + (x.back === 1 ? "" : "s") + " back under " + x.name + "." +
+            (x.kept ? " " + x.kept + " stayed with " + x.into + " (invoiced or changed since)." : ""), true); }); })
+        .catch(function(err){ show(m, err.message); });
+    }));
+    m.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  (function(){
+    var acts = $("acc-unk-acts");
+    var all = el("button", "act", "Tick all"); all.addEventListener("click", function(){
+      var t = unkTicks(), on = t.some(function(c){ return !c.checked; });
+      t.forEach(function(c){ c.checked = on; }); all.textContent = on ? "Untick all" : "Tick all"; unkCount();
+    });
+    acts.appendChild(all);
+    var go = armBtn("Remove ticked", "Remove them from the list?", "danger", function(){
+      var names = unkTicks().filter(function(c){ return c.checked; }).map(function(c){ return c.__name; });
+      all.textContent = "Tick all";
+      if (!names.length) { show($("i-acc-msg"), "Tick the names to remove first."); return unkCount(); }
+      return hideNames(names);
+    });
+    go.id = "acc-unk-go"; acts.appendChild(go);
+    var cnt = el("span", "muted"); cnt.id = "acc-unk-n"; cnt.style.alignSelf = "center"; acts.appendChild(cnt);
+  })();
   (function(){
     var c = $("acc-show-off");
     try { c.checked = localStorage.getItem("sky_dispatch_show_off") === "1"; } catch (e) {}
