@@ -101,7 +101,15 @@ const VEH = [
    there, so it stays out of those tables. VEH_T is the airport and cruise
    TRANSFER list, where the 18-seater has had a published fare since 3 Nov 2026
    (the rate tables' eighth column: Sprinter 14 x 1.20, up to the next $5). */
-const VEH_T = VEH.concat([['Sprinter 18', 'up to 18 passengers · 18 bags']]);
+const VEH_T = VEH.concat([['Sprinter 18', 'up to 18 passengers · 18 bags'],
+  /* First Class Sedan (11 Dec 2026): the rate tables' NINTH value. It is last
+     here because VEH_T is index-for-index with a fare row; T_SHOW is the order
+     the tables print it in - after the Luxury Minivan, where it sits by price.
+     fares.json keeps the row order and names it in fares_array_order. */
+  ['First Class Sedan', '1–3 passengers · 2 bags']]);
+const T_SHOW = [0, 1, 2, 3, 4, 8, 5, 6, 7];
+if (T_SHOW.length !== VEH_T.length) throw new Error('build-suburbs: T_SHOW and VEH_T disagree');
+const showT = (fn) => T_SHOW.map((i) => fn(VEH_T[i], i));
 
 // measured distance/time; missing entries just drop the sentence that needs them
 let FACTS = {};
@@ -744,7 +752,7 @@ function suburbPage(p) {
   // fares table: one row per vehicle, one column per airport (+ cruise terminal if BNE priced)
   const cols = air.map(a => a.name + ' (' + a.code + ')');
   if (p.fares.cruise) cols.push('Brisbane Cruise Terminal');
-  const rows = VEH_T.map((v, i) => {
+  const rows = showT((v, i) => {
     const cells = air.map(a => `<td>${money(a.fares[i])}</td>`);
     if (p.fares.cruise) cells.push(`<td>${money(p.fares.cruise[i])}</td>`);
     return `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${cells.join('')}</tr>`;
@@ -816,7 +824,7 @@ function suburbPage(p) {
         <tr><th scope="col">Option</th>${has ? '<th scope="col">Drive time</th>' : ''}<th scope="col">Fixed price</th></tr>
       </thead>
       <tbody>
-${VEH_T.map((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${has ? `<td style="white-space:nowrap">${am}</td>` : ''}<td>${money(a.fares[i])}</td></tr>`).join('\n')}
+${showT((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${has ? `<td style="white-space:nowrap">${am}</td>` : ''}<td>${money(a.fares[i])}</td></tr>`).join('\n')}
       </tbody>
     </table>
   </div>`;
@@ -830,7 +838,7 @@ ${VEH_T.map((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> 
         <tr><th scope="col">Option</th><th scope="col">Fixed price</th></tr>
       </thead>
       <tbody>
-${VEH_T.map((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th><td>${money(p.fares.cruise[i])}</td></tr>`).join('\n')}
+${showT((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th><td>${money(p.fares.cruise[i])}</td></tr>`).join('\n')}
       </tbody>
     </table>
   </div>` : '';
@@ -1211,7 +1219,7 @@ function regionPage(r) {
                       .replace(/\{MIN_HIGH\}/g, hi === null ? 'the usual drive time' : mins(hi));
   const faqs = r.faq.map(([q, a]) => [fillR(q), fillR(a)]);
 
-  const rows = bands.map(b => `        <tr><th scope="row">${esc(b.label.charAt(0).toUpperCase() + b.label.slice(1))}<span class="s"> ${b.list.length} suburbs${b.lo === null ? '' : ` &middot; ${mins(b.lo)}&ndash;${mins(b.hi)}`}</span></th>${b.fares.map(f => `<td>${money(f)}</td>`).join('')}</tr>`).join('\n');
+  const rows = bands.map(b => `        <tr><th scope="row">${esc(b.label.charAt(0).toUpperCase() + b.label.slice(1))}<span class="s"> ${b.list.length} suburbs${b.lo === null ? '' : ` &middot; ${mins(b.lo)}&ndash;${mins(b.hi)}`}</span></th>${T_SHOW.map(i => `<td>${money(b.fares[i])}</td>`).join('')}</tr>`).join('\n');
 
   const ld = {
     '@context': 'https://schema.org',
@@ -1264,7 +1272,7 @@ function regionPage(r) {
     <table class="lpfare">
       <caption>${esc(r.name)} &rarr; Brisbane Airport (BNE) &mdash; one way, AUD</caption>
       <thead>
-        <tr><th scope="col">Fare band</th>${VEH.map(v => `<th scope="col">${esc(v[0])}</th>`).join('')}</tr>
+        <tr><th scope="col">Fare band</th>${showT(v => `<th scope="col">${esc(v[0])}</th>`).join('')}</tr>
       </thead>
       <tbody>
 ${rows}
@@ -1358,8 +1366,8 @@ function p2pFares(a, b, kmRaw) {
     const zone = da ? pa : pb, other = da ? pb : pa;
     const dist = Math.round(kmRaw * 10) / 10;
     const lad = (ladder) => { const row = ladder.find(([max]) => dist <= max); return row ? P2P.adders.map(x => row[1] + x) : null; };
-    if (other.region === 'Gold Coast') return zone.fares.ool.slice();
-    if (other.region === 'Brisbane') return dist > P2P.bneFlatKm ? null : dist > P2P.bneLadderKm ? zone.fares.bne.slice() : lad(P2P.bne);
+    if (other.region === 'Gold Coast') return zone.fares.ool.slice(0, P2P.adders.length);
+    if (other.region === 'Brisbane') return dist > P2P.bneFlatKm ? null : dist > P2P.bneLadderKm ? zone.fares.bne.slice(0, P2P.adders.length) : lad(P2P.bne);
     if (P2P.sunshine.indexOf(other.zoneKey) !== -1) return dist > P2P.maxKm ? null : lad(P2P.gc);
     return null;
   }
@@ -1435,7 +1443,7 @@ function attractionPage(a) {
   const ctaHref = '/?pu=' + encodeURIComponent(air[0].place) + '&do=' + encodeURIComponent(a.suburb) + '#book';
   const brief = v => mins(v).replace(' minutes', ' min').replace(/ h /, 'h ');
 
-  const airRows = VEH_T.map((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${air.map(x => `<td>${money(x.fares[i])}</td>`).join('')}</tr>`).join('\n');
+  const airRows = showT((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${air.map(x => `<td>${money(x.fares[i])}</td>`).join('')}</tr>`).join('\n');
   const hotelRows = priced.map(r => `        <tr><th scope="row">${esc(r.from)}<span class="s"> ${r.km} km &middot; about ${r.min} min</span></th>${r.fares.map(f => `<td>${span(f)}</td>`).join('')}</tr>`).join('\n');
   const unpriced = hotel.filter(r => !r.fares).map(r => esc(r.from));
   const venueList = a.venues.length > 1 ? `<ul>\n    ${a.venues.map(v => `<li><strong>${esc(v.name)}</strong>, ${esc(a.suburb)}: ${km(v.ool.m)} (about ${mins(v.ool.s)}) from Gold Coast Airport, ${km(v.bne.m)} (about ${mins(v.bne.s)}) from Brisbane Airport.</li>`).join('\n    ')}\n  </ul>` : '';
@@ -1583,6 +1591,8 @@ ${FOOTER}
    index.html and stripe-server.js; fares.json publishes this same array. */
 const HOURLY = [90, 100, 100, 110, 125, 135, 150];
 const HOURLY_18 = 165;             // the 18-seater by the hour (27 Nov 2026); the tour tables stay on the seven above
+const HOURLY_FC = 150;             // First Class Sedan by the hour (11 Dec 2026)
+const P2P_FC = 100;                // First Class Sedan between suburbs: the Sedan fare + this (CLASS_ADDER in p2p-fare.js)
 const TOUR_DISCOUNT = 0.9;          // what the full-day charters carry
 const tourFares = (hours) => HOURLY.map(r => Math.round(r * hours * TOUR_DISCOUNT / 5) * 5);
 const SERVER = 'https://sky-transfers-booking-server.onrender.com';
@@ -1833,7 +1843,7 @@ ${FOOTER}
 // ---------------------------------------------------------------------------
 function pricesRows() {
   const row = (name, r) => '        <tr><th scope="row">' + esc(name) + '</th>'
-    + r.map((v) => '<td>' + money(v) + '</td>').join('') + '</tr>';
+    + T_SHOW.map((i) => '<td>' + money(r[i]) + '</td>').join('') + '</tr>';
   /* BM_SUBURB and LD_SUBURB do not exist in this file - the page builders
      iterate BM_ZONE and LD_ZONE directly - so derive the name -> zone maps here
      rather than assuming the shape index.html and stripe-server.js happen to use. */
@@ -1859,7 +1869,7 @@ function refreshPrices() {
   catch (e) { console.warn('build-suburbs: no prices.html, skipping the price list'); return; }
   const rows = pricesRows();
   const COLS = '<thead><tr><th scope="col">Suburb</th>'
-    + VEH_T.map((v) => '<th scope="col">' + esc(v[0]) + '</th>').join('') + '</tr></thead>';
+    + showT((v) => '<th scope="col">' + esc(v[0]) + '</th>').join('') + '</tr></thead>';
 
   /* Brisbane -> Gold Coast Airport is a newer table than the page, so add it
      once, immediately after the Brisbane -> Brisbane Airport one. */
@@ -1999,7 +2009,12 @@ function writeFaresJson() {
        [..., maxPassengers, bags], so read from the right and the two shapes
        need no special-casing. */
     const n = (cap.match(/\d+/g) || []).map(Number);
-    return { name, max_passengers: n[n.length - 2] || null, bags: n[n.length - 1] || null };
+    const v = { name, max_passengers: n[n.length - 2] || null, bags: n[n.length - 1] || null };
+    if (name === 'First Class Sedan') {
+      v.cars = 'Mercedes S-Class, BMW 7 Series or Audi A8';
+      v.booking = 'Request only. No card payment on the site for this class: the office confirms the car first, usually within the hour.';
+    }
+    return v;
   });
 
   const rows = [];
@@ -2056,7 +2071,7 @@ function writeFaresJson() {
         brisbane:   P2P.bne,
         note: 'Each pair is [up to km, sedan fare]. A trip with one end in each city uses the Brisbane ladder. Beyond 85 km, or from a suburb that is not on the list, the quote endpoint returns a fixed price set by the road distance, up to 300 km.',
       },
-      class_adders_in_fares_array_order: P2P.adders.concat([null]),
+      class_adders_in_fares_array_order: P2P.adders.concat([null, P2P_FC]),
       outer_zone_loading: P2P.loading,
       minimum_fare: 80,
       returns: 'Same 10% formula as airport transfers.',
@@ -2066,7 +2081,7 @@ function writeFaresJson() {
       available: true,
       how: 'Chauffeur and vehicle as directed, booked from the form by choosing "By the hour". Rate per hour by vehicle class, no evening loading.',
       min_hours: 3, max_hours_online: 6,
-      rate_per_hour_in_fares_array_order: HOURLY.concat([HOURLY_18]),
+      rate_per_hour_in_fares_array_order: HOURLY.concat([HOURLY_18, HOURLY_FC]),
       prefill_url: SITE + '/?hours={hours}&pu={pickup}#book',
       longer: 'Half and full days are charters: ' + SITE + '/charters.html',
     },
