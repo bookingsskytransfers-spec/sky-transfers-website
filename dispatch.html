@@ -1377,6 +1377,7 @@
     var t = s.toLowerCase();
     var map = [[/sprinter.*18|18.?seat|mini ?coach/, "Mercedes Sprinter 18-Seater"], [/sprinter.*14|14.?seat|1[2-4] ?seat/, "Mercedes Sprinter 14-Seater"],
       [/sprinter.*10|10.?seat|1[01] ?seat/, "Mercedes Sprinter 10-Seater"], [/v.?class|luxury (mini)?van|lux(ury)? people/, "Luxury Minivan"],
+      [/\b(?:first|1st)[- ]?class[ \u00a0]+(?:sedans?|cars?|vehicles?|limo(?:s|usines?)?)\b|^\s*(?:first|1st)[- ]?class\s*$|(?:^|[^'\u2019\w])s[- ]?class\b|\b7[- ]?series\b|\baudi[ \u00a0]+a8 ?l?\b|\bmaybach\b(?!.*\b(?:gls|suv)\b)/, "First Class Sedan"],
       [/lux(ury)? sedan|lexus|executive|prestige/, "Luxury Sedan"], [/people ?mover|minivan|carnival|van|7 ?seat/, "People Mover"],
       [/suv/, "SUV"], [/sedan|car\b|standard/, "Sedan"]];
     for (var i = 0; i < map.length; i++) if (map[i][0].test(t) && CLASSES.indexOf(map[i][1]) !== -1) return map[i][1];

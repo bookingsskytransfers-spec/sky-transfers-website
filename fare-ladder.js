@@ -83,7 +83,9 @@ for (const tname of Object.keys(TABLES)) {
   const t = TABLES[tname];
   for (const zone of Object.keys(t)) {
     const row = t[zone];
-    for (let i = 1; i < row.length; i++) {
+    /* the first eight are the size ladder; the ninth (First Class Sedan, 11 Dec
+       2026) is not on it - a three-seat car priced beside the Sprinter 10 */
+    for (let i = 1; i < Math.min(row.length, 8); i++) {
       if (row[i] < row[i - 1]) {
         problems.push(tname + '.' + zone + ' charges $' + row[i] + ' for vehicle ' + i
           + ', less than $' + row[i - 1] + ' for a smaller one');
@@ -98,8 +100,23 @@ for (const tname of Object.keys(TABLES)) {
   const t = TABLES[tname];
   for (const zone of Object.keys(t)) {
     const row = t[zone], want = Math.ceil(row[6] * 1.2 / 5) * 5;
-    if (row.length !== 8 || row[7] !== want) {
-      problems.push(tname + '.' + zone + ' has ' + (row.length === 8 ? '$' + row[7] : 'no') + ' 18-seater fare; the rule gives $' + want);
+    if (row.length !== 9 || row[7] !== want) {
+      problems.push(tname + '.' + zone + ' has ' + (row.length >= 8 ? '$' + row[7] : 'no') + ' 18-seater fare' + (row.length !== 9 ? ' and ' + row.length + ' fares, not nine' : '') + '; the rule gives $' + want);
+    }
+  }
+}
+
+/* A3. the First Class Sedan column (since 11 Dec 2026): the Sprinter 10 fare,
+   held between 35% (rounded up to $5) and 50% (rounded to $5) above the Luxury
+   Sedan, in every zone of every table. */
+for (const tname of Object.keys(TABLES)) {
+  const t = TABLES[tname];
+  for (const zone of Object.keys(t)) {
+    const row = t[zone];
+    const lo = Math.ceil(row[3] * 1.35 / 5 - 1e-9) * 5, hi = Math.round(row[3] * 1.5 / 5 + 1e-9) * 5;
+    const want = Math.max(lo, Math.min(hi, row[5]));
+    if (row[8] !== want) {
+      problems.push(tname + '.' + zone + ' has ' + (row.length > 8 ? '$' + row[8] : 'no') + ' First Class Sedan fare; the rule gives $' + want);
     }
   }
 }
