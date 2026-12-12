@@ -453,11 +453,11 @@
 {"@type":"Question","name":"How do I pay?","acceptedAnswer":{"@type":"Answer","text":"Securely online by card — Visa, Mastercard, Amex, Apple Pay and Google Pay — processed by Stripe, so card details never touch our website. Approved corporate accounts, travel agents and DMCs can be invoiced monthly."}},
 {"@type":"Question","name":"Do I get a tax invoice?","acceptedAnswer":{"@type":"Answer","text":"Yes — a GST tax invoice is emailed automatically with every confirmation and receipt, ready for expense claims and business travel reporting."}},
 {"@type":"Question","name":"Do you provide baby and child seats?","acceptedAnswer":{"@type":"Answer","text":"Yes — capsules, convertible seats and boosters are $15 each, added during booking and professionally fitted, so young children always travel safe and legal."}},
-{"@type":"Question","name":"How much luggage can you take?","acceptedAnswer":{"@type":"Answer","text":"Sedans take 2 large bags, SUVs 4, the People Mover 5, the Luxury Minivan 6, Sprinters 11–15 and the 18-seater 18. For oversize luggage, golf bags or prams, add the luggage trailer for $30."}},
+{"@type":"Question","name":"How much luggage can you take?","acceptedAnswer":{"@type":"Answer","text":"Sedans take 2 large bags, SUVs 4, the People Mover 5, the Luxury Minivan 6, Sprinters 11–15 and the 18-seater 18. Golf bags and prams travel free where they fit; if the load is bigger than the vehicle, go up a size. The $30 luggage trailer goes only with the Luxury Minivan and the Sprinters."}},
 {"@type":"Question","name":"How big a group can you carry?","acceptedAnswer":{"@type":"Answer","text":"Up to 18 passengers on a published fare, in the Mercedes Sprinter 18-Seater — one booking, one fixed price for the whole group. Larger groups run as multiple vehicles timed together, or on our 53-seat coach."}},
 {"@type":"Question","name":"Do you operate overnight and for early-morning flights?","acceptedAnswer":{"@type":"Answer","text":"24 hours, 7 days, at the same fixed price any time of day or night. Early departures are our specialty — we recommend a pick-up time based on your flight and check-in cut-off."}},
 {"@type":"Question","name":"Do you transfer to the Brisbane International Cruise Terminal?","acceptedAnswer":{"@type":"Answer","text":"Yes. The cruise terminal at Pinkenba is minutes from Brisbane Airport, and cruise transfers are a fixed door-to-ship fare from every suburb we serve — select ‘Brisbane Cruise Terminal’ in the booking form for an instant price. We meet disembarking passengers with a name board and track ship arrivals."}},
-{"@type":"Question","name":"Can you take pets, wheelchairs or extra equipment?","acceptedAnswer":{"@type":"Answer","text":"Assistance animals are always welcome at no charge. Pets travel by prior arrangement in a suitable carrier. Foldable wheelchairs, walkers, prams, golf bags and surfboards are carried free where they fit — or add the trailer for bulky loads."}},
+{"@type":"Question","name":"Can you take pets, wheelchairs or extra equipment?","acceptedAnswer":{"@type":"Answer","text":"Assistance animals are always welcome at no charge. Pets travel by prior arrangement in a suitable carrier. Foldable wheelchairs, walkers, prams, golf bags and surfboards are carried free where they fit — for bulky loads, choose a Luxury Minivan or Sprinter, which can take the luggage trailer."}},
 {"@type":"Question","name":"Do you do theme park transfers and private tours?","acceptedAnswer":{"@type":"Answer","text":"Yes — fixed-price transfers to Movie World, Dreamworld, Sea World and Wet'n'Wild, plus private day tours to Byron Bay, Springbrook and Tamborine Mountain, and hourly charter for weddings, corporate events and cruise days."}},
 {"@type":"Question","name":"Which areas do you cover?","acceptedAnswer":{"@type":"Answer","text":"Every Gold Coast suburb from Coolangatta to Ormeau and the hinterland, and all Brisbane metro suburbs including the CBD, Redlands, Logan and Ipswich — to and from both airports. Tweed Heads, Kingscliff, Byron Bay, the Sunshine Coast, Toowoomba, Caboolture and Bribie Island are all published fares too — see the full list on our prices page."}}
 ]}
@@ -698,6 +698,7 @@
     padding:7px 0;font-size:14.5px;color:var(--text);
   }
   .extras-row.check{cursor:pointer}
+  .extras-row.check.off{cursor:not-allowed;opacity:.55}
   .extras-row input[type=checkbox]{width:20px;height:20px;accent-color:var(--gold);flex:none}
   .x-price{color:var(--gold-deep);font-weight:700;margin-left:4px}
   .x-sub{color:var(--muted);font-size:12px;font-weight:400}
@@ -1193,8 +1194,8 @@
         <!-- One row per seat (12 Nov 2026): the child's age and the seat type, so
              the right restraint is loaded. Drawn by drawSeatRows(). -->
         <div class="seat-rows" id="bf-seat-rows" hidden></div>
-        <label class="extras-row check" for="bf-trailer">
-          <span>Luggage trailer <span class="x-price">+$30</span><br><small class="x-sub">Recommended for oversize or extra luggage, golf bags &amp; prams</small></span>
+        <label class="extras-row check" for="bf-trailer" id="bf-trailer-row">
+          <span>Luggage trailer <span class="x-price">+$30</span><br><small class="x-sub" id="bf-trailer-sub">Recommended for oversize or extra luggage, golf bags &amp; prams</small></span>
           <input type="checkbox" id="bf-trailer">
         </label>
         <div class="total-line"><span id="total-label">Total</span><span id="total">$0</span></div>
@@ -1409,6 +1410,11 @@ window.GMAPS_KEY = GMAPS_KEY;
 
 var ENABLE_ONLINE_PAYMENT = true; // set false to hide the pay button even when SERVER_URL is set
 var SEAT_PRICE = 15, TRAILER_PRICE = 30;
+/* The trailer goes behind the Luxury Minivan and the Sprinters only (Aman,
+   12 Dec 2026) - not a sedan, SUV, People Mover or first class car. The server
+   refuses it with any other vehicle, so this list and TRAILER_VEHICLES in
+   stripe-server.js change together. */
+var TRAILER_OK = {"Luxury Minivan":true,"Mercedes Sprinter 10-Seater":true,"Mercedes Sprinter 14-Seater":true,"Mercedes Sprinter 18-Seater":true};
 
 /* puLoc/droLoc are {lat,lng} when the end came from a Google pick, else null.
    p2p is set only while the quote on screen came from the point-to-point
@@ -1802,6 +1808,7 @@ function refresh(){
   $("auto-ok").hidden = true;
   var sb = $("submit-btn");
   sb.disabled = false; state.sentVehicle = null;
+  syncTrailer();
   sb.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
   state.p2p = null; state.kmq = null;
   state.lastRates = null; state.stopX = null; state.stopExtra = 0;
@@ -2126,6 +2133,7 @@ function renderGrid(rates){
         route: state.pu + " -> " + state.dro});
       var all = grid.children;
       for(var k=0;k<all.length;k++) all[k].classList.toggle("selected", all[k] === b);
+      syncTrailer();
       updateTotal();
       /* A request was sent and a different vehicle is now chosen: the button
          comes back, so first class (which has no Pay button) can be requested. */
@@ -2368,6 +2376,20 @@ function currentTotal(){
        + (seats * SEAT_PRICE + ($("bf-trailer").checked ? TRAILER_PRICE : 0)) * legs
        + (state.stopX ? (state.stopExtra || 0) : 0);
 }
+/* The trailer row follows the chosen vehicle: ticked off and greyed, with the
+   reason, when the vehicle does not take one. Call it before the total is
+   worked out, so a trailer ticked for a Sprinter is not charged on a Sedan. */
+var TRAILER_SUB_USUAL = null;
+function syncTrailer(){
+  var cb = $("bf-trailer"), row = $("bf-trailer-row"), sub = $("bf-trailer-sub");
+  if (!cb || !row || !sub) return;
+  if (TRAILER_SUB_USUAL == null) TRAILER_SUB_USUAL = sub.textContent;
+  var ok = !state.vehicle || !!TRAILER_OK[state.vehicle];
+  if (!ok) cb.checked = false;
+  cb.disabled = !ok;
+  row.classList.toggle("off", !ok);
+  sub.textContent = ok ? TRAILER_SUB_USUAL : "Available with the Luxury Minivan and the Mercedes Sprinters";
+}
 /* First class is request-only (11 Dec 2026): no Pay button, and the request
    button and the note under it say why. Any other vehicle puts both back. */
 var PAY_NOTE_USUAL = null;
@@ -2491,7 +2513,9 @@ function updateBagsNote(){
   note.hidden = !over;
   if (over) {
     note.textContent = "The " + state.vehicle + " carries about " + cap + " large bags. For " + big +
-      ", choose a larger vehicle above or add the luggage trailer (+$" + TRAILER_PRICE + ") below. ";
+      (TRAILER_OK[state.vehicle]
+        ? ", choose a larger vehicle above or add the luggage trailer (+$" + TRAILER_PRICE + ") below. "
+        : ", choose a larger vehicle above. The luggage trailer goes with the Luxury Minivan and the Sprinters. ");
     /* a link to the luggage guide; it opens in a new tab so a half-filled form is not lost (4 Dec 2026) */
     var guide = document.createElement("a");
     guide.href = "/luggage-guide.html"; guide.target = "_blank"; guide.rel = "noopener";
@@ -3022,13 +3046,13 @@ function buildRequest(){
     <details><summary>How do I pay?</summary><p>Securely online by card — Visa, Mastercard, Amex, Apple&nbsp;Pay and Google&nbsp;Pay — processed by Stripe, so card details never touch our website. Approved corporate accounts, travel agents and DMCs can be invoiced monthly.</p></details>
     <details><summary>Do I get a tax invoice?</summary><p>Yes — a GST tax invoice is emailed automatically with every confirmation and receipt, ready for expense claims and business travel reporting.</p></details>
     <details><summary>Do you provide baby and child seats?</summary><p>Yes — capsules, convertible seats and boosters are $15 each, added during booking and professionally fitted, so young children always travel safe and legal.</p></details>
-    <details><summary>How much luggage can you take?</summary><p>Sedans take 2 large bags, SUVs 4, the People Mover 5, the Luxury Minivan 6, Sprinters 11–15 and the 18-seater 18. For oversize luggage, golf bags or prams, add the luggage trailer for $30. The <a href="/luggage-guide.html">luggage guide</a> shows which vehicle suits which group.</p></details>
+    <details><summary>How much luggage can you take?</summary><p>Sedans take 2 large bags, SUVs 4, the People Mover 5, the Luxury Minivan 6, Sprinters 11–15 and the 18-seater 18. Golf bags and prams travel free where they fit; if the load is bigger than the vehicle, go up a size. The $30 luggage trailer goes only with the Luxury Minivan and the Sprinters. The <a href="/luggage-guide.html">luggage guide</a> shows which vehicle suits which group.</p></details>
     <details><summary>How big a group can you carry?</summary><p>Up to 18 passengers on a published fare, in the Mercedes Sprinter 18-Seater — one booking, one fixed price for the whole group. Larger groups run as multiple vehicles timed together, or on our 53-seat coach.</p></details>
     <details><summary>Do you do trips that aren't to or from an airport?</summary><p>Yes. Type any two addresses into the booking form — a restaurant, a hotel, a friend's place, Brisbane to the Gold Coast — and you get a fixed price for every vehicle on the spot, measured on the actual road distance and the same at any hour. Short hops across the Gold Coast or Brisbane start at $80. <a href="/point-to-point-transfers.html">More on point-to-point transfers</a>.</p></details>
     <details><summary>Can I book a chauffeur by the hour for a night out?</summary><p>Yes — choose <b>By the hour</b> in the booking form. Your chauffeur and vehicle stay with you for three to six hours, as many stops as you like, from $90 an hour in a sedan. The hourly rate is the same at any hour of the evening; there is no late-night loading on hourly hire booked online.</p></details>
     <details><summary>Do you operate overnight and for early-morning flights?</summary><p>24 hours, 7 days, at the same fixed price any time of day or night. Early departures are our specialty — we recommend a pick-up time based on your flight and check-in cut-off.</p></details>
     <details><summary>Do you transfer to the Brisbane International Cruise Terminal?</summary><p>Yes. The cruise terminal at Pinkenba is minutes from Brisbane Airport, and cruise transfers are a fixed door-to-ship fare from every suburb we serve — select ‘Brisbane Cruise Terminal’ in the booking form for an instant price. We meet disembarking passengers with a name board and track ship arrivals.</p></details>
-    <details><summary>Can you take pets, wheelchairs or extra equipment?</summary><p>Assistance animals are always welcome at no charge. Pets travel by prior arrangement in a suitable carrier. Foldable wheelchairs, walkers, prams, golf bags and surfboards are carried free where they fit — or add the trailer for bulky loads.</p></details>
+    <details><summary>Can you take pets, wheelchairs or extra equipment?</summary><p>Assistance animals are always welcome at no charge. Pets travel by prior arrangement in a suitable carrier. Foldable wheelchairs, walkers, prams, golf bags and surfboards are carried free where they fit — for bulky loads, choose a Luxury Minivan or Sprinter, which can take the luggage trailer.</p></details>
     <details><summary>Do you do theme park transfers and private tours?</summary><p>Yes — fixed-price transfers to Movie World, Dreamworld, Sea World and Wet'n'Wild, plus private day tours to Byron Bay, Springbrook and Tamborine Mountain, and hourly charter for weddings, corporate events and cruise days.</p></details>
     <details><summary>Which areas do you cover?</summary><p>Every Gold Coast suburb from Coolangatta to Ormeau and the hinterland, and all Brisbane metro suburbs including the CBD, Redlands, Logan and Ipswich — to and from both airports. Tweed Heads, Kingscliff, Byron Bay, the Sunshine Coast, Toowoomba, Caboolture and Bribie Island are all published fares too — see the full list on our <a href="/prices.html">prices page</a>.</p></details>
   </div>
