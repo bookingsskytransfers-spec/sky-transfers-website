@@ -312,7 +312,7 @@ const Z = {
             'Most Noosa bookings are holiday check-ins and check-outs, often for a family or a group, which is exactly where a fixed per-vehicle fare beats two rideshares and a wait.'],
     faq: [['How long from {S} to Brisbane Airport?', 'About {BNE_MIN} for {BNE_KM} outside peak. Toll included.'],
           ['How early should we be collected for an international flight?', 'Work back from check-in cut-off and add a highway margin; we confirm a recommended time with the booking.'],
-          ['Can you carry surfboards and golf bags?', 'Yes. A Luxury Minivan or Sprinter takes them without a trailer; a trailer is available for $30 if needed.']] },
+          ['Can you carry surfboards and golf bags?', 'Yes. A Luxury Minivan or Sprinter takes them without a trailer; a trailer can be added to either for $30 if needed.']] },
   AZ: { region: 'Sunshine Coast', label: 'Beerwah and Australia Zoo',
     notes: ['{S} is in the Sunshine Coast hinterland under the Glass House Mountains, and it is where Australia Zoo is. Brisbane Airport is {BNE_KM} away, about {BNE_MIN}: the Bruce Highway north and the Steve Irwin Way, with the Gateway toll inside the fare. Gold Coast Airport is the long way round, {OOL_KM} and about {OOL_MIN}, through Brisbane on the motorways.',
             'Most trips here are to or from the zoo. From a Brisbane hotel the fare is the same as from Brisbane Airport, from anywhere on the Gold Coast it is the same as from Gold Coast Airport, and the Sunshine Coast beaches are short point-to-point runs \u2014 all of them priced in the booking form.'],
@@ -938,7 +938,7 @@ ${rows}
   </p>
   <p class="fare-note">
     Included: meet &amp; greet with a name board, flight tracking, 30 minutes&rsquo; free airport waiting
-    (60 for international arrivals). Child seats $15 each, luggage trailer $30.
+    (60 for international arrivals). Child seats $15 each, luggage trailer $30 (with the Luxury Minivan and Sprinters).
     The cruise terminal fare is the Brisbane Airport fare plus $25.
     More than 18? Our 53-seat coach is quoted per job —
     see <a href="/charters.html">charters</a>.
@@ -1146,7 +1146,7 @@ const REGIONS = [
     faq: [
       ['How long is the drive from Brisbane Airport to the Sunshine Coast?', 'It depends where on the coast: about {MIN_LOW} to Caloundra and the southern end, about {MIN_HIGH} to Noosa, outside peak. Every suburb page shows its own measured drive time.'],
       ['Is the fare the same for an early-morning or late-night flight?', 'Yes. The published fare applies at any hour, any day, including public holidays. There is no after-hours loading and no surge.'],
-      ['Can you carry surfboards and golf bags?', 'Yes. A Luxury Minivan or Sprinter takes them without a trailer; a trailer is available for $30 if a sedan or SUV needs it.'],
+      ['Can you carry surfboards and golf bags?', 'Yes. A Luxury Minivan or Sprinter takes them without a trailer; a trailer can be added to either for $30 if needed.'],
       ['Do you go to Sunshine Coast Airport?', 'Yes, it is priced like any Sunshine Coast suburb \u2014 see the Sunshine Coast Airport (MCY) page \u2014 for travellers connecting between Brisbane and Marcoola.'],
       ['Do you pick up from the domestic or the international terminal?', 'Whichever one your flight uses. Give us the flight number when you book and we track it, so the chauffeur is waiting at the right terminal with a name board and you never cross between them \u2014 Brisbane\u2019s two terminals are about four kilometres apart. International arrivals include 60 minutes of free waiting, domestic 30.'],
       ['Is a private transfer cheaper than the Sunshine Coast shuttle?', 'Usually not for one or two people travelling light \u2014 a shuttle is priced per seat, so for a couple it is normally the cheaper fare. Ours is priced per vehicle from $280, which improves the larger the group: a Sprinter carrying a family or a work party is one fare rather than eight seats. The real difference is not the price but the trip \u2014 no timetable, no other passengers\u2019 stops, and door to door at any hour.'],
@@ -1282,7 +1282,7 @@ ${rows}
   <p class="fare-note">
     Sedan and Luxury Sedan 1&ndash;3 passengers &middot; SUV 1&ndash;4 &middot; People Mover 1&ndash;6 &middot; Luxury Minivan 1&ndash;6 &middot; Sprinter 10, 14 and 18 seats.
     Included: meet &amp; greet with a name board, flight tracking, 30 minutes&rsquo; free airport waiting
-    (60 for international arrivals). Child seats $15 each, luggage trailer $30. The Brisbane Cruise Terminal is the
+    (60 for international arrivals). Child seats $15 each, luggage trailer $30 (with the Luxury Minivan and Sprinters). The Brisbane Cruise Terminal is the
     airport fare plus $25. More than 18? Our 53-seat coach is quoted per job —
     see <a href="/charters.html">charters</a>.
   </p>
@@ -1514,7 +1514,7 @@ ${airRows}
   </div>
   <p class="fare-note">
     Included: meet &amp; greet with a name board, flight tracking, 30 minutes&rsquo; free airport waiting
-    (60 for international arrivals). Child seats $15 each, luggage trailer $30, prams free where they fit.
+    (60 for international arrivals). Child seats $15 each, luggage trailer $30 (with the Luxury Minivan and Sprinters), prams free where they fit.
     More than 18? Our 53-seat coach is quoted per job &mdash; see <a href="/charters.html">charters</a>.
   </p>
 
@@ -2103,6 +2103,8 @@ function writeFaresJson() {
       required_fields: ['pickup', 'dropoff', 'vehicle', 'date', 'time', 'passengers',
                         'address', 'name', 'phone', 'email'],
       optional_fields: ['flight', 'childSeats', 'trailer', 'notes'],
+      trailer_only_with: ['Luxury Minivan', 'Sprinter 10', 'Sprinter 14', 'Sprinter 18'],
+      trailer_note: 'The luggage trailer is only available with the Luxury Minivan and the Sprinter 10, 14 and 18. It is not offered with the Sedan, SUV, People Mover, Luxury Sedan or First Class Sedan; for more bags, choose a bigger vehicle.',
       minimum_notice_hours: 2,
       timezone: 'Australia/Brisbane, UTC+10 all year - Queensland has no daylight saving',
       booking_regularly: SITE + '/partners.html',
@@ -2370,7 +2372,7 @@ const ARTICLE_TEXT_FIX = [
     'Child seats ($15 each with us) and extra stops add to the total; meet and greet does not.'],
   ['gold-coast-airport-transport-options-with-luggage',
     'see meet-and-greet details up front.</p>\n',
-    'see meet-and-greet details up front.</p>\n<p>Too many bags for the car? Our luggage trailer takes golf bags, surfboards, prams and oversized cases for $30, and prams, foldable wheelchairs and walkers travel free wherever they fit.</p>\n'],
+    'see meet-and-greet details up front.</p>\n<p>Too many bags for the car? Book a bigger vehicle. With the Luxury Minivan or a Sprinter, our luggage trailer takes golf bags, surfboards, prams and oversized cases for $30, and prams, foldable wheelchairs and walkers travel free wherever they fit.</p>\n'],
   ['fixed-price-airport-transfers-brisbane-benefits',
     'and no extra charge if your group is larger than a standard sedan can hold.',
     'and no per-passenger pricing: the fare is per vehicle, so a bigger group simply books a bigger vehicle, priced upfront.'],
