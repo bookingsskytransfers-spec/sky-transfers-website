@@ -104,10 +104,14 @@ const VEH = [
 const VEH_T = VEH.concat([['Sprinter 18', 'up to 18 passengers · 18 bags'],
   /* First Class Sedan (11 Dec 2026): the rate tables' NINTH value. It is last
      here because VEH_T is index-for-index with a fare row; T_SHOW is the order
-     the tables print it in - after the Luxury Minivan, where it sits by price.
+     the tables print it in (Aman, 13 Dec 2026): the three sedans, then SUV,
+     People Mover, Luxury Minivan, then the Sprinters.
      fares.json keeps the row order and names it in fares_array_order. */
   ['First Class Sedan', '1–3 passengers · 2 bags']]);
-const T_SHOW = [0, 1, 2, 3, 4, 8, 5, 6, 7];
+const T_SHOW = [0, 3, 8, 1, 2, 4, 5, 6, 7];
+/* the same order for the point-to-point and day-tour tables, which have no 18-seater
+   or first class column: Sedan, Luxury Sedan, SUV, People Mover, Luxury Minivan, Sprinters */
+const V_SHOW = [0, 3, 1, 2, 4, 5, 6];
 if (T_SHOW.length !== VEH_T.length) throw new Error('build-suburbs: T_SHOW and VEH_T disagree');
 const showT = (fn) => T_SHOW.map((i) => fn(VEH_T[i], i));
 
@@ -1343,7 +1347,7 @@ ${FOOTER}
 const P2P = {
   gc:  [[8, 80], [15, 85], [20, 95], [30, 110], [40, 125], [50, 145], [65, 165], [85, 225]],
   bne: [[15, 85], [20, 105], [30, 125], [40, 140], [50, 155], [65, 185], [85, 225]],
-  adders: [0, 15, 25, 35, 45, 135, 195],
+  adders: [0, 15, 25, 35, 55, 135, 195],
   loading: 25,
   outer: ['H', 'BW4', 'BW5', 'BN3', 'BN4'],
   maxKm: 85,
@@ -1444,7 +1448,7 @@ function attractionPage(a) {
   const brief = v => mins(v).replace(' minutes', ' min').replace(/ h /, 'h ');
 
   const airRows = showT((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${air.map(x => `<td>${money(x.fares[i])}</td>`).join('')}</tr>`).join('\n');
-  const hotelRows = priced.map(r => `        <tr><th scope="row">${esc(r.from)}<span class="s"> ${r.km} km &middot; about ${r.min} min</span></th>${r.fares.map(f => `<td>${span(f)}</td>`).join('')}</tr>`).join('\n');
+  const hotelRows = priced.map(r => `        <tr><th scope="row">${esc(r.from)}<span class="s"> ${r.km} km &middot; about ${r.min} min</span></th>${V_SHOW.map(i => `<td>${span(r.fares[i])}</td>`).join('')}</tr>`).join('\n');
   const unpriced = hotel.filter(r => !r.fares).map(r => esc(r.from));
   const venueList = a.venues.length > 1 ? `<ul>\n    ${a.venues.map(v => `<li><strong>${esc(v.name)}</strong>, ${esc(a.suburb)}: ${km(v.ool.m)} (about ${mins(v.ool.s)}) from Gold Coast Airport, ${km(v.bne.m)} (about ${mins(v.bne.s)}) from Brisbane Airport.</li>`).join('\n    ')}\n  </ul>` : '';
   const others = ATTRACTIONS.filter(x => x !== a);
@@ -1528,7 +1532,7 @@ ${airRows}
     <table class="lpfare">
       <caption>To ${esc(short)} &mdash; one way, AUD</caption>
       <thead>
-        <tr><th scope="col">From</th>${VEH.map(v => `<th scope="col">${esc(v[0])}</th>`).join('')}</tr>
+        <tr><th scope="col">From</th>${V_SHOW.map(i => `<th scope="col">${esc(VEH[i][0])}</th>`).join('')}</tr>
       </thead>
       <tbody>
 ${hotelRows}
@@ -1671,7 +1675,7 @@ ${s.rows.map(r => r.stop
     </table>
   </div>${s.note ? `\n  <p class="fare-note">${esc(s.note)}</p>` : ''}`;
 
-  const vehOptions = VEH.map((v, i) => `<option value="${esc(v[0])}">${esc(v[0])} (${esc(v[1].split(' · ')[0])})</option>`).join('');
+  const vehOptions = V_SHOW.map((i) => VEH[i]).map((v) => `<option value="${esc(v[0])}">${esc(v[0])} (${esc(v[1].split(' · ')[0])})</option>`).join('');
   const priceJson = JSON.stringify(Object.fromEntries(starts.map(s => [s.key, { label: s.label, hours: s.hours, fares: s.fares }])));
 
   const body = `${NAV}
@@ -1714,7 +1718,7 @@ ${starts.map(timetable).join('\n')}
         <tr><th scope="col">Vehicle</th>${starts.map(s => `<th scope="col">${esc(s.label)} (${s.hours} h)</th>`).join('')}</tr>
       </thead>
       <tbody>
-${VEH.map((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${esc(v[1])}</span></th>${starts.map(s => `<td>${dollars(s.fares[i])}</td>`).join('')}</tr>`).join('\n')}
+${V_SHOW.map((i) => `        <tr><th scope="row">${esc(VEH[i][0])}<span class="s"> ${esc(VEH[i][1])}</span></th>${starts.map(s => `<td>${dollars(s.fares[i])}</td>`).join('')}</tr>`).join('\n')}
       </tbody>
     </table>
   </div>
@@ -2011,7 +2015,7 @@ function writeFaresJson() {
     const n = (cap.match(/\d+/g) || []).map(Number);
     const v = { name, max_passengers: n[n.length - 2] || null, bags: n[n.length - 1] || null };
     if (name === 'First Class Sedan') {
-      v.cars = 'Mercedes S-Class, BMW 7 Series or Audi A8';
+      v.cars = 'Mercedes S-Class S450 or BMW 7 Series';
       v.booking = 'Request only. No card payment on the site for this class: the office confirms the car first, usually within the hour.';
     }
     return v;
@@ -2104,7 +2108,7 @@ function writeFaresJson() {
                         'address', 'name', 'phone', 'email'],
       optional_fields: ['flight', 'childSeats', 'trailer', 'notes'],
       trailer_only_with: ['Luxury Minivan', 'Sprinter 10', 'Sprinter 14', 'Sprinter 18'],
-      trailer_note: 'The luggage trailer is only available with the Luxury Minivan and the Sprinter 10, 14 and 18. It is not offered with the Sedan, SUV, People Mover, Luxury Sedan or First Class Sedan; for more bags, choose a bigger vehicle.',
+      trailer_note: 'The luggage trailer is only available with the Luxury Minivan and the Sprinter 10, 14 and 18. It is not offered with the Sedan, Luxury Sedan, First Class Sedan, SUV or People Mover; for more bags, choose a bigger vehicle.',
       minimum_notice_hours: 2,
       timezone: 'Australia/Brisbane, UTC+10 all year - Queensland has no daylight saving',
       booking_regularly: SITE + '/partners.html',
