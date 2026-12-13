@@ -193,6 +193,53 @@
   .attn li.ok::before{content:"\2713";background:var(--ok)}
   .chart-wrap{border-radius:12px;padding:14px 14px 8px;box-shadow:var(--shadow)}
   .dash-grid h3, #dash-card h3{color:var(--h3)}
+  /* ---- Website bookings, Agents and an agent's Bookings as cards (Dec 2026) ----
+     The dispatch board's job cards instead of wide tables: the key facts on
+     the top line, the route under it, the details in small lines, the
+     buttons along the bottom. Everything wraps, so nothing scrolls sideways.
+     Scoped to .bk-list so nothing else on the page changes. */
+  .bk-list{--blue:#1F5FA8; --blue-soft:#E6EFFA; --ok-soft:#E3F2EA; --err-soft:#FBE9E7; --off-soft:#EEF1F5}
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]) .bk-list{--blue:#7FB1EE; --blue-soft:#182A47; --ok-soft:#132A22; --err-soft:#2E1A1C; --off-soft:#1C2438}
+  }
+  :root[data-theme="dark"] .bk-list{--blue:#7FB1EE; --blue-soft:#182A47; --ok-soft:#132A22; --err-soft:#2E1A1C; --off-soft:#1C2438}
+  .bk-list .bk-empty{margin:0;padding:18px 4px;text-align:center}
+  .bk-list .job{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:12px;
+    padding:15px 16px 13px;margin-bottom:10px;box-shadow:var(--shadow);min-width:0;overflow-wrap:anywhere}
+  .bk-list .job:last-child{margin-bottom:0}
+  .bk-list .job.k-req{border-left-color:#C0463C}
+  .bk-list .job.k-conf,.bk-list .job.k-owing{border-left-color:var(--gold)}
+  .bk-list .job.k-paid{border-left-color:var(--ok)}
+  .bk-list .job.k-on{border-left-color:var(--blue)}
+  .bk-list .job.k-off{opacity:.72}
+  .bk-list .job-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .bk-list .job-time{font-family:"Marcellus",Georgia,serif;font-size:24px;color:var(--ink);line-height:1.1;margin-right:4px}
+  .bk-list .job-name{font-family:"Marcellus",Georgia,serif;font-size:22px;color:var(--ink);line-height:1.15;margin-right:4px}
+  .bk-list .job-ref{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .bk-list .job-route{font-weight:700;color:var(--ink);font-size:16px;margin:2px 0 4px}
+  .bk-list .job-ret{font-weight:600;color:var(--ink);font-size:14.5px;margin:0 0 4px}
+  .bk-list .job-meta{font-size:14px;color:var(--text);display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:6px}
+  .bk-list .job-meta b{color:var(--ink)}
+  .bk-list .job-meta .owing b,.bk-list .job-meta .owing{color:var(--gold-deep)}
+  .bk-list .job-note{font-size:13.5px;color:var(--muted);margin:0 0 6px}
+  .bk-list .chip,.bk-list .st{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;font-weight:700;
+    background:var(--gold-soft);color:var(--gold-deep);white-space:normal}
+  .bk-list .st-req{background:var(--err-soft);color:var(--err)}
+  .bk-list .st-conf,.bk-list .st-owing{background:var(--gold-soft);color:var(--gold-deep)}
+  .bk-list .st-paid{background:var(--ok-soft);color:var(--ok)}
+  .bk-list .st-on{background:var(--blue-soft);color:var(--blue)}
+  .bk-list .st-off{background:var(--off-soft);color:var(--muted)}
+  .bk-list .job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .bk-list .job-actions .act{margin:0;padding:6px 11px;font-size:13.5px}
+  .bk-list .job-actions .grp{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:100%}
+  .bk-list .job-actions input,.bk-list .job-actions select{max-width:100%;margin:0!important}
+  .bk-list .job-actions select{width:auto}
+  .bk-list .cancel-box{background:var(--err-soft);color:var(--ink);border-radius:9px;padding:12px 14px;margin-top:10px}
+  @media (max-width:560px){
+    .bk-list .job{padding:13px 12px 12px}
+    .bk-list .job-time{font-size:21px}
+    .bk-list .job-name{font-size:20px}
+  }
   [hidden]{display:none!important}
 </style>
 </head>
@@ -315,15 +362,7 @@
         <div style="display:flex;align-items:flex-end">
           <button class="cta" id="web-refresh" style="width:100%">Refresh</button></div>
       </div>
-      <div class="scroll">
-        <table>
-          <thead><tr>
-            <th>Ref</th><th>Asked</th><th>Travel</th><th>Route</th><th>Passenger</th>
-            <th style="text-align:right">Total</th><th>Status</th><th></th>
-          </tr></thead>
-          <tbody id="web-rows"><tr><td colspan="8" class="muted">Loading&hellip;</td></tr></tbody>
-        </table>
-      </div>
+      <div class="bk-list" id="web-rows"><p class="muted bk-empty">Loading&hellip;</p></div>
       <p class="muted" style="margin:12px 0 0">
         Every booking made on the public website. A request only becomes &ldquo;paid&rdquo; when Stripe tells us so.
       </p>
@@ -346,16 +385,7 @@
       <p style="margin:0 0 10px"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-weight:400;margin:0"><input type="checkbox" id="ag-show-off" style="width:auto"> Show suspended agents <span class="muted" id="ag-off-n"></span></label></p>
       <!-- a staff login sees commission only for the agents it looks after (18 Nov 2026) -->
       <p class="muted" id="ag-money-note" style="margin:0 0 10px;font-size:13px" hidden>A dash (&mdash;) means that agent's commission is hidden from your login. You see it for agents you set up yourself, or ones the main admin login has given you. You can still book for any agent.</p>
-      <div class="scroll">
-        <table>
-          <thead><tr>
-            <th>Code</th><th>Agency</th><th>Rate</th>
-            <th style="text-align:right">Trips</th><th style="text-align:right">Sales</th>
-            <th style="text-align:right">Earned</th><th style="text-align:right">Owing</th><th>Actions</th>
-          </tr></thead>
-          <tbody id="rows"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody>
-        </table>
-      </div>
+      <div class="bk-list" id="rows"><p class="muted bk-empty">Loading…</p></div>
     </section>
 
     <section class="card">
@@ -393,15 +423,7 @@
 
     <section class="card" id="bookings-card" hidden>
       <h2 id="bookings-title">Bookings</h2>
-      <div class="scroll">
-        <table>
-          <thead><tr>
-            <th>Ref</th><th>Date</th><th>Route</th><th>Passenger</th>
-            <th style="text-align:right">Fare</th><th style="text-align:right">Commission</th><th>Status</th>
-          </tr></thead>
-          <tbody id="brows"></tbody>
-        </table>
-      </div>
+      <div class="bk-list" id="brows"></div>
       <p style="margin:14px 0 0"><button class="linkbtn" id="close-bookings">Close</button></p>
     </section>
 
@@ -1137,21 +1159,13 @@
     var ms = Date.parse(d + "T" + t + ":00+10:00");
     return isNaN(ms) ? null : (ms - Date.now()) / 36e5;
   }
-  /* The cancel panel opens under the booking's row. Terms: more than 24 hours
-     out a full refund; within 24 hours the office chooses (suggested: none). */
-  function cancelPanel(b, tr){
-    var open = tr.nextSibling && tr.nextSibling.className === "cancel-row";
-    if (open) { tr.parentNode.removeChild(tr.nextSibling); return; }
-    var row = document.createElement("tr"); row.className = "cancel-row";
-    var td = document.createElement("td"); td.colSpan = 8;
-    td.style.cssText = "background:#FBE9E7;padding:12px 14px;white-space:normal";
-    /* The bookings table scrolls sideways on a small screen; the panel stays
-       in view at the left edge, as wide as the visible part of the table. */
-    var sc = tr.closest ? tr.closest(".scroll") : null;
-    if (sc) sc.scrollLeft = 0;
-    var box = document.createElement("div");
-    box.style.cssText = "position:sticky;left:14px;max-width:" + Math.max(260, (sc ? sc.clientWidth : 600) - 30) + "px";
-    td.appendChild(box);
+  /* The cancel panel opens at the foot of the booking's card; pressing Cancel
+     again closes it. Terms: more than 24 hours out a full refund; within 24
+     hours the office chooses (suggested: none). */
+  function cancelPanel(b, card){
+    var open = card.querySelector(".cancel-box");
+    if (open) { card.removeChild(open); return; }
+    var box = document.createElement("div"); box.className = "cancel-box";
     var h = hoursOut(b), paid = b.status === "paid";
     var paidAmt = paid ? Math.max(0, Math.round(Number(b.total || 0) - Number(b.balance || 0))) : 0;
     var early = h != null && h > 24;
@@ -1195,8 +1209,7 @@
       }).catch(function(err){ show($("web-msg"), err.message); });
     }));
     box.appendChild(go);
-    row.appendChild(td);
-    tr.parentNode.insertBefore(row, tr.nextSibling);
+    card.appendChild(box);
   }
   function shortDate(v){
     if (!v) return "\u2014";
@@ -1204,6 +1217,23 @@
     return isNaN(d.getTime()) ? String(v).slice(0, 10)
          : d.toLocaleDateString("en-AU", { day: "numeric", month: "short" });
   }
+  /* The pieces of a card in the three lists. textContent, never innerHTML:
+     many of these values were typed by a member of the public. */
+  function cardEl(tag, cls, text){
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  /* "Label value" in a details line; nothing at all when there is no value. */
+  function cardMeta(line, label, val, cls){
+    if (val === "" || val == null || val === false) return;
+    var s = cardEl("span", cls || "");
+    if (label) { s.appendChild(cardEl("b", "", label)); s.appendChild(document.createTextNode(" ")); }
+    s.appendChild(document.createTextNode(String(val)));
+    line.appendChild(s);
+  }
+  function cardEmpty(box, text){ box.innerHTML = ""; box.appendChild(cardEl("p", "muted bk-empty", text)); }
   function removeWeb(b){
     return api("/admin/web-booking/remove", { method: "POST", body: { ref: b.ref } })
       .then(function(){ show($("web-msg"), "Removed " + b.ref + "."); loadWeb(); })
@@ -1434,7 +1464,7 @@
 
   function loadWeb(){
     var st = $("web-status").value, lim = $("web-limit").value;
-    $("web-rows").innerHTML = '<tr><td colspan="8" class="muted">Loading\u2026</td></tr>';
+    cardEmpty($("web-rows"), "Loading\u2026");
     api("/admin/web-bookings?limit=" + encodeURIComponent(lim) + (st ? "&status=" + encodeURIComponent(st) : ""))
       .then(function(d){
         var sum = d.summary || {}, parts = [];
@@ -1449,40 +1479,64 @@
         var tb = $("web-rows"); tb.innerHTML = "";
         var list = d.bookings || [];
         if (!list.length){
-          tb.innerHTML = '<tr><td colspan="8" class="muted">Nothing to show.</td></tr>';
+          cardEmpty(tb, "Nothing to show.");
           return;
         }
         list.forEach(function(b){
-          var tr = document.createElement("tr");
-          [b.ref,
-           shortDate(b.created),
-           (b.date ? shortDate(b.date) : "\u2014") + (b.time ? " " + b.time : "")
-             /* Without this the office sees one date and sends one car. */
-             + (b.returnDate ? "  \u21a9 back " + shortDate(b.returnDate)
-                 + (b.returnTime ? " " + b.returnTime : "")
-                 /* The flight we meet on the way back - the one worth tracking. */
-                 + (b.returnFlight ? " \u00b7 " + b.returnFlight : "") : ""),
-           (b.pickup || "?") + " \u2192 " + (b.dropoff || "?")
-             + (b.returnDate ? "  (RETURN" + (b.returnPickup || b.returnDropoff
-                 /* a return from a different address: where it really goes */
-                 ? ": " + (b.returnPickup || b.dropoff || "?") + " \u2192 " + (b.returnDropoff || b.pickup || "?") : "") + ")" : "")
-             + (b.hours ? (b.hours > 6 ? "  (CHARTER \u00b7 " : "  (BY THE HOUR \u00b7 ") + b.hours + " h)" : "")
-             + (b.stops && b.stops.length ? "  \u00b7 via " + b.stops.join(" \u2192 ") : ""),
-           (b.name || "") + (b.phone ? "  \u00b7  " + b.phone : ""),
-           "$" + Number(b.total || 0).toFixed(0),
-           (b.depositPct && b.status === "confirmed" ? "Confirmed, " + b.depositPct + "% deposit not paid"
+          /* One card per booking, laid out like a job on the dispatch board.
+             textContent only (cardEl): every value here was typed by a member
+             of the public into the booking form. */
+          var off = b.status === "declined" || b.status === "cancelled";
+          var owes = b.status === "paid" && b.balance > 0;
+          var kind = off ? "off" : owes ? "owing" : b.status === "paid" ? "paid" : b.status === "confirmed" ? "conf" : "req";
+          var tr = cardEl("div", "job k-" + kind);
+          tr.setAttribute("data-ref", b.ref || "");
+          var top = cardEl("div", "job-top");
+          top.appendChild(cardEl("span", "job-time", (b.date ? shortDate(b.date) : "—") + (b.time ? " " + b.time : "")));
+          top.appendChild(cardEl("span", "st st-" + kind,
+            (b.depositPct && b.status === "confirmed" ? "Confirmed, " + b.depositPct + "% deposit not paid"
              : b.status === "paid" && b.balance > 0 ? (b.depositPct ? "Deposit paid" : "Paid") + " · $" + Number(b.balance).toFixed(0) + " owing" + (b.balanceLinkUrl ? " (link sent)" : "")
              : webLabel(b.status)) + (b.status === "paid" && b.paidNote ? " (" + b.paidNote.toLowerCase() + ")" : "")
-             + (b.status === "cancelled" && b.refunded ? " ($" + Number(b.refunded).toFixed(0) + " refunded)" : "")
-          ].forEach(function(v, i){
-            var td = document.createElement("td");
-            /* textContent, never innerHTML: every value here was typed by a
-               member of the public into the booking form. */
-            td.textContent = v;
-            if (i === 5) td.style.textAlign = "right";
-            tr.appendChild(td);
-          });
-          var act = document.createElement("td");
+             + (b.status === "cancelled" && b.refunded ? " ($" + Number(b.refunded).toFixed(0) + " refunded)" : "")));
+          /* Without this the office sees one date and sends one car. */
+          if (b.returnDate) top.appendChild(cardEl("span", "chip", "Return"));
+          /* a return from a different address: not back the same way */
+          if (b.returnDate && (b.returnPickup || b.returnDropoff)) top.appendChild(cardEl("span", "chip", "Different return address"));
+          if (b.hours) top.appendChild(cardEl("span", "chip", (b.hours > 6 ? "Charter · " : "By the hour · ") + b.hours + " h"));
+          top.appendChild(cardEl("span", "job-ref", (b.ref || "") + " · asked " + shortDate(b.created)));
+          tr.appendChild(top);
+          tr.appendChild(cardEl("div", "job-route", (b.pickup || "?") + "  →  " + (b.dropoff || "?")));
+          if (b.returnDate) {
+            /* the way back: its date, the flight we meet (the one worth
+               tracking) and where it really goes */
+            tr.appendChild(cardEl("div", "job-ret", "↩ Back " + shortDate(b.returnDate)
+              + (b.returnTime ? " " + b.returnTime : "")
+              + (b.returnFlight ? " · flight " + b.returnFlight : "")
+              + ":  " + (b.returnPickup || b.dropoff || "?") + "  →  " + (b.returnDropoff || b.pickup || "?")));
+          }
+          if (b.stops && b.stops.length) tr.appendChild(cardEl("p", "job-note", "Via " + b.stops.join(" → ")));
+          var who = cardEl("div", "job-meta");
+          cardMeta(who, "", b.vehicle); cardMeta(who, "Pax", b.pax); cardMeta(who, "Seats", b.childSeats || "");
+          if (b.trailer) cardMeta(who, "", "Trailer");
+          cardMeta(who, "Flight", b.flight);
+          cardMeta(who, "Guest", (b.name || "") + (b.phone ? "  ·  " + b.phone : ""));
+          cardMeta(who, "Email", b.email);
+          if (who.children.length) tr.appendChild(who);
+          var pa = b.puAddress || "", da = b.doAddress || "";
+          if (pa) tr.appendChild(cardEl("p", "job-note", "Pick-up address: " + pa));
+          if (da) tr.appendChild(cardEl("p", "job-note", "Drop-off address: " + da));
+          if (!pa && !da && b.address) tr.appendChild(cardEl("p", "job-note", "Address: " + b.address));
+          if (b.returnPickupAddress) tr.appendChild(cardEl("p", "job-note", "Return pick-up address: " + b.returnPickupAddress));
+          if (b.returnDropoffAddress) tr.appendChild(cardEl("p", "job-note", "Return drop-off address: " + b.returnDropoffAddress));
+          if (b.notes) tr.appendChild(cardEl("p", "job-note", "Guest notes: " + b.notes));
+          var cash = cardEl("div", "job-meta");
+          cardMeta(cash, "Total", "$" + Number(b.total || 0).toFixed(0));
+          if (b.status === "paid") cardMeta(cash, "Paid", "$" + Math.round(Number(b.total || 0) - Number(b.balance || 0)));
+          if (b.depositPct) cardMeta(cash, "Deposit", b.depositPct + "%" + (b.depositDue > 0 ? " ($" + Number(b.depositDue).toFixed(0) + " due)" : ""));
+          if (owes) cardMeta(cash, "Balance", "$" + Number(b.balance).toFixed(0) + " owing" + (b.balanceLinkUrl ? " (link sent)" : ""), "owing");
+          if (b.refunded) cardMeta(cash, "Refunded", "$" + Number(b.refunded).toFixed(0));
+          tr.appendChild(cash);
+          var act = cardEl("div", "job-actions");
           /* Paid bookings get no button. The server refuses to delete them
              anyway - the privacy policy promises seven years - so offering it
              here would only be a button that always fails. */
@@ -1496,8 +1550,10 @@
             to.type = "email"; to.value = b.email || ""; to.placeholder = "email to send to";
             to.setAttribute("aria-label", "Email address to send the confirmation to");
             to.style.cssText = "width:200px;font:inherit;font-size:12.5px;padding:4px 6px;margin:0 4px 4px 0";
-            act.appendChild(to);
-            act.appendChild(armBtn("Resend", "Send it?", "", function(){ return resendWeb(b, to.value.trim()); }));
+            /* the address box sits with the buttons that send to it */
+            var gSend = cardEl("span", "grp"); act.appendChild(gSend);
+            gSend.appendChild(to);
+            gSend.appendChild(armBtn("Resend", "Send it?", "", function(){ return resendWeb(b, to.value.trim()); }));
             act.appendChild(document.createTextNode(" "));
             /* Money still owing on a paid booking - a deposit booking's balance.
                Asking for it is the office's call: nothing goes until pressed. */
@@ -1527,8 +1583,9 @@
               ["Bank transfer", "Cash", "Card machine", "PayID", "Other"].forEach(function(o){
                 var op = document.createElement("option"); op.value = op.textContent = o; how.appendChild(op);
               });
-              act.appendChild(how);
-              act.appendChild(armBtn("Paid another way ($" + Number(b.total || 0).toFixed(0) + ")", "Mark paid?", "", function(){
+              var gHow = cardEl("span", "grp"); act.appendChild(gHow);
+              gHow.appendChild(how);
+              gHow.appendChild(armBtn("Paid another way ($" + Number(b.total || 0).toFixed(0) + ")", "Mark paid?", "", function(){
                 return api("/admin/web-booking/paid-elsewhere", { method: "POST", body: { ref: b.ref, how: how.value } }).then(function(d){
                   show($("web-msg"), b.ref + " marked paid: $" + d.paid + " by " + d.how.toLowerCase() + ". Its payment link is switched off.", true);
                   loadWeb();
@@ -1540,7 +1597,7 @@
                  the deposit link is switched off, and the guest is sent the
                  deposit-paid confirmation. Uses the "how" box beside it. */
               if (b.depositPct && b.depositDue > 0) {
-                act.appendChild(armBtn("Deposit paid another way ($" + Number(b.depositDue).toFixed(0) + ")", "Mark the deposit paid?", "", function(){
+                gHow.appendChild(armBtn("Deposit paid another way ($" + Number(b.depositDue).toFixed(0) + ")", "Mark the deposit paid?", "", function(){
                   return api("/admin/web-booking/deposit-paid", { method: "POST", body: { ref: b.ref, how: how.value, notifyGuest: !!b.email } }).then(function(d){
                     show($("web-msg"), "Marked the $" + d.deposit + " deposit on " + d.ref + " as paid by " + d.how.toLowerCase() + ". $" + d.balance + " balance still owing; the deposit link is switched off. " +
                       (d.emailed ? "Deposit-paid confirmation sent to " + d.emailed + "." : "The guest was not emailed (no address on the booking)."), true);
@@ -1557,9 +1614,10 @@
               depPct.type = "number"; depPct.min = "10"; depPct.max = "90"; depPct.step = "5"; depPct.value = b.depositPct || 20;
               depPct.setAttribute("aria-label", "Deposit percentage");
               depPct.style.cssText = "width:58px;font:inherit;font-size:12.5px;padding:4px 6px;margin:0 2px 4px 0";
-              act.appendChild(depPct);
-              act.appendChild(document.createTextNode("% "));
-              act.appendChild(armBtn(b.depositPct ? "Resend deposit link" : "Confirm with deposit", "Email the deposit link?", "", function(){
+              var gDep = cardEl("span", "grp"); act.appendChild(gDep);
+              gDep.appendChild(depPct);
+              gDep.appendChild(document.createTextNode("% "));
+              gDep.appendChild(armBtn(b.depositPct ? "Resend deposit link" : "Confirm with deposit", "Email the deposit link?", "", function(){
                 return api("/admin/web-booking/deposit", { method: "POST", body: { ref: b.ref, depositPct: depPct.value, to: to.value.trim() } }).then(function(d){
                   show($("web-msg"), d.ref + " confirmed with a " + d.depositPct + "% deposit: $" + d.deposit + " now, $" + d.balance + " balance later. " +
                     (d.emailed ? "Deposit link emailed to " + d.emailed + ". " : "No email on the booking - send the link yourself. ") +
@@ -1571,18 +1629,18 @@
             }
           }
           if (b.status !== "declined" && b.status !== "cancelled") {
-            /* Loads the row into the New booking card; nothing happens until Save. */
+            /* Loads the booking into the New booking card; nothing happens until Save. */
             act.appendChild(actionBtn("Amend", "", function(){ nbAmend(b); }));
             act.appendChild(document.createTextNode(" "));
-            /* Opens the cancel panel under this row - refund choice, reason,
-               email the guest. Nothing happens until its own button. */
+            /* Opens the cancel panel at the foot of this card - refund choice,
+               reason, email the guest. Nothing happens until its own button. */
             act.appendChild(actionBtn("Cancel", "danger", function(){ cancelPanel(b, tr); }));
             act.appendChild(document.createTextNode(" "));
           }
           if (b.status !== "paid" && !(b.status === "cancelled" && b.paidAt)) {
             act.appendChild(armBtn("Remove", "Really remove?", "danger", function(){ return removeWeb(b); }));
           }
-          tr.appendChild(act);
+          if (act.children.length) tr.appendChild(act);
           tb.appendChild(tr);
         });
       })
@@ -2150,7 +2208,7 @@
       bfaFill(d.agents);
       var tb = $("rows");
       if (!d.agents.length) {
-        tb.innerHTML = '<tr><td colspan="8" class="muted">No agents yet — add the first one below.</td></tr>';
+        cardEmpty(tb, "No agents yet — add the first one below.");
         return;
       }
       tb.innerHTML = "";
@@ -2159,22 +2217,30 @@
       d.agents.forEach(function(a){
         if (!a.active) { offN++; if (!showOff) return; }
         shown++;
-        var tr = document.createElement("tr");
-        if (!a.active) tr.className = "off";
-        [a.code, a.name + (a.rateCard ? " · rate card" : "") + (a.active ? "" : " (suspended)"), hid(a.commissionPct, function(v){ return v + "%"; })].forEach(function(v, i){
-          var td = document.createElement("td"); td.textContent = v;
-          /* the main admin login is shown who looks after the agent */
-          if (i === 1 && agView.owner && a.keeperName) { var ks = document.createElement("span"); ks.className = "sub"; ks.textContent = "Commission seen by " + a.keeperName; td.appendChild(ks); }
-          tr.appendChild(td);
-        });
-        [String(a.trips), money(a.gross), hid(a.earned, money)].forEach(function(v){
-          var td = document.createElement("td"); td.className = "num"; td.textContent = v; tr.appendChild(td);
-        });
-        var owe = document.createElement("td");
-        owe.className = "num owing"; owe.textContent = hid(a.owing, money);
-        tr.appendChild(owe);
+        /* one card per agent, like a job on the dispatch board */
+        var tr = cardEl("div", "job k-" + (!a.active ? "off" : a.owing > 0 ? "owing" : "on"));
+        tr.setAttribute("data-code", a.code || "");
+        var top = cardEl("div", "job-top");
+        top.appendChild(cardEl("span", "job-name", a.name));
+        top.appendChild(cardEl("span", "st " + (a.active ? "st-paid" : "st-off"), a.active ? "Active" : "Suspended"));
+        top.appendChild(cardEl("span", "chip", a.rateCard ? "DMC rate card" : "Website fares + commission"));
+        top.appendChild(cardEl("span", "job-ref", "Code " + a.code));
+        tr.appendChild(top);
+        /* the main admin login is shown who looks after the agent */
+        if (agView.owner && a.keeperName) tr.appendChild(cardEl("p", "job-note", "Commission seen by " + a.keeperName));
+        var who = cardEl("div", "job-meta");
+        cardMeta(who, "Email", a.email || "none on file");
+        cardMeta(who, "Staff logins", String(a.staff || 0));
+        tr.appendChild(who);
+        var cash = cardEl("div", "job-meta");
+        cardMeta(cash, "Rate", hid(a.commissionPct, function(v){ return v + "%"; }));
+        cardMeta(cash, "Trips", String(a.trips));
+        cardMeta(cash, "Sales", money(a.gross));
+        cardMeta(cash, "Earned", hid(a.earned, money));
+        cardMeta(cash, "Owing", hid(a.owing, money), a.owing > 0 ? "owing" : "");
+        tr.appendChild(cash);
 
-        var acts = document.createElement("td");
+        var acts = cardEl("div", "job-actions");
         acts.appendChild(actionBtn("Edit", "", function(){ editAgent(a); }));
         if (a.active) acts.appendChild(actionBtn("Book for them", "", function(){ bookForAgent(a, $("list-msg")); }));
         acts.appendChild(armBtn("New PIN", "Issue a new PIN?", "", function(){ return resetPin(a); }));
@@ -2187,7 +2253,7 @@
         tb.appendChild(tr);
       });
       $("ag-off-n").textContent = offN ? "(" + offN + ")" : "(none)";
-      if (!shown) tb.innerHTML = '<tr><td colspan="8" class="muted">Every agent is suspended — tick “Show suspended agents” to see them.</td></tr>';
+      if (!shown) cardEmpty(tb, "Every agent is suspended — tick “Show suspended agents” to see them.");
     }).catch(function(err){ show($("list-msg"), err.message); });
   }
   function deleteAgent(a){
@@ -2330,25 +2396,42 @@
       $("bookings-title").textContent = "Bookings — " + a.name;
       var tb = $("brows");
       if (!d.bookings.length) {
-        tb.innerHTML = '<tr><td colspan="7" class="muted">No bookings yet.</td></tr>';
+        cardEmpty(tb, "No bookings yet.");
       } else {
         tb.innerHTML = "";
         d.bookings.forEach(function(b){
-          var tr = document.createElement("tr");
-          if (b.status !== "confirmed") tr.className = "off";
-          /* who at the agency made it, and the tour it belongs to */
-          [[b.ref, b.bookedBy ? "by " + b.bookedBy : ""], [b.date + " " + b.time, ""],
-           [b.route, b.tourRef ? "Tour: " + (b.tourName || b.tourRef) + " · trip " + b.tourSeq : ""], [b.passenger, ""]].forEach(function(v){
-            var td = document.createElement("td"); td.textContent = v[0];
-            if (v[1]) { var s = document.createElement("span"); s.className = "sub"; s.textContent = v[1]; td.appendChild(s); }
-            tr.appendChild(td);
-          });
-          [money(b.total), hid(b.commission, money)].forEach(function(v){
-            var td = document.createElement("td"); td.className = "num"; td.textContent = v; tr.appendChild(td);
-          });
-          var st = document.createElement("td");
-          st.textContent = b.status !== "confirmed" ? "cancelled" : b.settled == null ? "confirmed" : (b.settled ? "paid" : "in wallet");
-          tr.appendChild(st);
+          /* one card per booking, like a job on the dispatch board */
+          var stText = b.status !== "confirmed" ? "cancelled" : b.settled == null ? "confirmed" : (b.settled ? "paid" : "in wallet");
+          var kind = b.status !== "confirmed" ? "off" : b.settled ? "paid" : "on";
+          var tr = cardEl("div", "job k-" + kind);
+          tr.setAttribute("data-ref", b.ref || "");
+          var top = cardEl("div", "job-top");
+          top.appendChild(cardEl("span", "job-time", b.date + " " + b.time));
+          top.appendChild(cardEl("span", "st st-" + kind, stText.charAt(0).toUpperCase() + stText.slice(1)));
+          if (b.returnDate) top.appendChild(cardEl("span", "chip", "Return"));
+          if (b.returnDate && (b.returnPickup || b.returnDropoff)) top.appendChild(cardEl("span", "chip", "Different return address"));
+          if (b.hours) top.appendChild(cardEl("span", "chip", (b.hours > 6 ? "Charter · " : "By the hour · ") + b.hours + " h"));
+          /* the tour it belongs to */
+          if (b.tourRef) top.appendChild(cardEl("span", "chip", "Tour: " + (b.tourName || b.tourRef) + " · trip " + b.tourSeq));
+          /* who at the agency made it */
+          top.appendChild(cardEl("span", "job-ref", b.ref + (b.bookedBy ? " · by " + b.bookedBy : "")));
+          tr.appendChild(top);
+          tr.appendChild(cardEl("div", "job-route", b.route));
+          if (b.returnDate) {
+            tr.appendChild(cardEl("div", "job-ret", "↩ Back " + b.returnDate
+              + (b.returnTime ? " " + b.returnTime : "")
+              + (b.returnFlight ? " · flight " + b.returnFlight : "")
+              + ":  " + (b.returnPickup || b.dropoff || "?") + "  →  " + (b.returnDropoff || b.pickup || "?")));
+          }
+          var who = cardEl("div", "job-meta");
+          cardMeta(who, "Passenger", (b.passenger || "") + (b.phone ? "  ·  " + b.phone : ""));
+          cardMeta(who, "", b.vehicle); cardMeta(who, "Pax", b.pax); cardMeta(who, "Flight", b.flight);
+          if (b.clientRef) cardMeta(who, "Their ref", b.clientRef);
+          if (who.children.length) tr.appendChild(who);
+          var cash = cardEl("div", "job-meta");
+          cardMeta(cash, "Fare", money(b.total));
+          cardMeta(cash, "Commission", hid(b.commission, money));
+          tr.appendChild(cash);
           tb.appendChild(tr);
         });
       }
