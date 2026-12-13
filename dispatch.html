@@ -882,6 +882,8 @@
     top.appendChild(el("span", "job-time", j.time || "--:--"));
     top.appendChild(el("span", "st st-" + j.status, STATUS_LABEL[j.status] || j.status));
     if (j.isReturn) top.appendChild(el("span", "chip", j.leg === "ret" ? "Return leg" : "Outbound leg"));
+    /* a return from a different address (13 Dec 2026): not back the same way */
+    if (j.isReturn && j.leg === "ret" && j.returnDiffers) top.appendChild(el("span", "chip", "Different return address"));
     if (j.hours) top.appendChild(el("span", "chip", "By the hour · " + j.hours + " h"));
     if (j.source === "web") {
       top.appendChild(el("span", "chip web", "Website"));
@@ -1045,7 +1047,8 @@
     if (j.source === "account" || j.source === "agent") {
       var am = el("button", "act", "Change amount");
       am.addEventListener("click", function(){
-        changeJobAmount(j.ref, Math.round(j.price * (j.isReturn ? 2 : 1) * 100) / 100, function(err, d){
+        /* the booking's own total: a return's two legs need not be half each */
+        changeJobAmount(j.ref, j.bookingTotal != null ? j.bookingTotal : Math.round(j.price * (j.isReturn ? 2 : 1) * 100) / 100, function(err, d){
           if (err) { msg.textContent = err.message; return; }
           msg.textContent = j.ref + ": " + money(d.was) + " → " + money(d.now) + (d.commission != null ? " (agent commission now " + money(d.commission) + ")" : "");
           setTimeout(loadJobs, 900);

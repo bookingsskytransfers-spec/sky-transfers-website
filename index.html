@@ -611,6 +611,13 @@
   .add-stop{margin-top:10px;padding:6px 0;border:0;background:none;color:var(--gold-deep);
     font:inherit;font-size:14px;font-weight:600;cursor:pointer}
   .add-stop:hover{text-decoration:underline}
+  /* Return from a different address (13 Dec 2026): a tick under the route,
+     shown only for a return, opening the return leg's own two pickers. */
+  .rdiff-tick{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:14px;font-weight:600;color:var(--gold-deep);cursor:pointer}
+  .rdiff-tick input{width:auto;margin:0}
+  .rgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end;margin-top:10px}
+  @media (max-width:560px){.rgrid{grid-template-columns:1fr}}
+  #route-line-ret{flex-basis:100%}
   .quote-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px}
   .route-line{font-size:15px;color:var(--muted)}
   .route-line b{color:var(--ink)}
@@ -1086,6 +1093,29 @@
       <button class="add-stop" id="add-stop" type="button">+ Add a stop on the way</button>
       <p class="hint" id="stops-note" hidden></p>
     </div>
+    <!-- Return from a different address (Aman, 13 Dec 2026). Only for a return,
+         never by the hour. Ticked, the return leg gets its own pick-up and
+         drop-off, filled in with the way back to start with; each leg is then
+         priced on its own route and 10% comes off the pair. Left unticked the
+         return is the same trip the other way, exactly as before. -->
+    <div id="rdiff-wrap" hidden>
+      <label class="rdiff-tick" for="rdiff"><input type="checkbox" id="rdiff"> Coming back from a different address?</label>
+      <div id="rdiff-box" hidden>
+        <div class="rgrid">
+          <div class="field">
+            <label for="rpu">Return pick-up</label>
+            <input id="rpu" type="text" placeholder="Street address, suburb or airport" autocomplete="off" spellcheck="false">
+            <div class="ac-list" id="rpu-list" hidden></div>
+          </div>
+          <div class="field">
+            <label for="rdo">Return drop-off</label>
+            <input id="rdo" type="text" placeholder="Street address, suburb or airport" autocomplete="off" spellcheck="false">
+            <div class="ac-list" id="rdo-list" hidden></div>
+          </div>
+        </div>
+        <p class="hint">Each leg is priced on its own route, then 10% comes off the pair. Stops on the way are on the outbound journey.</p>
+      </div>
+    </div>
     <p class="hint" id="hint-hourly" hidden>Your chauffeur and vehicle stay with you for the evening &mdash; dinner, a show, a few bars, home &mdash; as many stops as you like around the Gold Coast or Brisbane. Three hours minimum, up to six; for a longer day see <a href="/charters.html">charters</a>. The same rate at any hour, no evening loading.</p>
     <p class="hint" id="hint-trip">Type a street address, a suburb, or an airport — start typing and pick from the list. Airport transfers have published fixed fares; any two addresses across the Gold Coast and Brisbane get a fixed price on the spot — restaurants, hotels, a night out, the cruise terminal.</p>
     <p class="hint">Rather ask first? <a href="https://wa.me/61481437772?text=Hi%2C%20can%20I%20get%20a%20quote%20please%3F" target="_blank" rel="noopener">Get a quote on WhatsApp</a> &mdash; we answer 24/7.</p>
@@ -1103,6 +1133,7 @@
     <p class="step-label">2 &middot; Choose your vehicle</p>
     <div class="quote-head">
       <span class="route-line" id="route-line"></span>
+      <span class="route-line" id="route-line-ret" hidden></span>
     </div>
     <div class="party">
       <label for="qc-pax">How many passengers?</label>
@@ -1206,6 +1237,14 @@
       <div class="row2" id="bf-addr-row">
         <div id="bf-pu-addr-wrap"><label for="bf-pu-addr">Pick-up address (street &amp; number, or hotel name)</label><input id="bf-pu-addr" autocomplete="street-address"></div>
         <div id="bf-do-addr-wrap"><label for="bf-do-addr">Drop-off address (street &amp; number, or hotel name)</label><input id="bf-do-addr" autocomplete="off"></div>
+      </div>
+      <!-- The return leg's own street addresses, for a return from a different
+           address only: a box for each return end that is a new place (an
+           airport needs none). An end that is the same place as the way back
+           keeps the address above. syncRetAddr() decides. -->
+      <div class="row2" id="bf-raddr-row" hidden>
+        <div id="bf-rpu-addr-wrap" hidden><label for="bf-rpu-addr">Return pick-up address (street &amp; number, or hotel name)</label><input id="bf-rpu-addr" autocomplete="off"></div>
+        <div id="bf-rdo-addr-wrap" hidden><label for="bf-rdo-addr">Return drop-off address (street &amp; number, or hotel name)</label><input id="bf-rdo-addr" autocomplete="off"></div>
       </div>
       <div><label for="bf-ref">Referral code (optional)</label><input id="bf-ref" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30"></div>
       <div><label for="bf-notes">Notes (optional)</label><textarea id="bf-notes" rows="2" placeholder="Golf bags, prams, oversize items, special requests&hellip;"></textarea></div>
@@ -1426,6 +1465,15 @@ var state = {pu:null, dro:null, puAddr:null, droAddr:null, puLoc:null, droLoc:nu
      yet chosen); stopsQ the server's extra per vehicle for the current set;
      stopExtra what the chosen vehicle adds; lastRates the grid's own fares. */
   stops:[null, null, null], stopsShown:0, stopsQ:null, stopX:null, stopExtra:0, lastRates:null};
+/* Return from a different address (13 Dec 2026): the return leg's own ends,
+   the same shape as pu/dro. rpuFollow/rdroFollow: still the way back as filled
+   in, so they follow the outbound if the guest changes it. ret holds the
+   return leg's one-way fares while the quote on screen prices it on its own
+   (and the p2p/km block the server measures again); retPrice the chosen
+   vehicle's return fare. Unused, and so harmless, unless the box is ticked. */
+state.rpu = null; state.rdro = null; state.rpuAddr = null; state.rdroAddr = null; state.rpuLoc = null; state.rdroLoc = null;
+state.rpuFollow = false; state.rdroFollow = false; state.retPrice = null;
+state.ret = {rates:null, p2p:null, kmq:null, km:null, pending:null, failed:false};
 
 function $(id){return document.getElementById(id);}
 /* The airport fine print as written in the HTML, so it can be put back after
@@ -1748,8 +1796,10 @@ function money(n){ return "$" + n; }
    form used to call it "the same place"; now the server measures it and
    prices it like any other point-to-point trip. It needs a street address at
    both ends, and never applies to an airport or the cruise terminal. */
-function sameSuburbTrip(p){
-  return p !== OOL && p !== BNE && p !== CRUISE && !!state.puAddr && !!state.droAddr && state.puAddr !== state.droAddr;
+function sameSuburbTrip(p){ return sameSuburbPair(p, state.puAddr, state.droAddr); }
+/* The same test for any leg's two street addresses (the return leg too). */
+function sameSuburbPair(p, a1, a2){
+  return p !== OOL && p !== BNE && p !== CRUISE && !!a1 && !!a2 && a1 !== a2;
 }
 /* The route line for such a trip: the two streets, not the suburb twice. */
 function sameSuburbRoute(km){
@@ -1761,11 +1811,16 @@ function sameSuburbRoute(km){
   el.appendChild(document.createTextNode(" (" + state.pu + ")" + (km ? " - " + km + " km" : "")));
 }
 
-function getRates(pu, dro){
+function getRates(pu, dro){ return getRatesFor(pu, dro, state.puAddr, state.droAddr, false); }
+/* One leg, whichever: the outbound (getRates) or the return leg of a return
+   from a different address (ret = true, which only words the messages). */
+function getRatesFor(pu, dro, puAddr, droAddr, ret){
   // returns {rates:[..]} or {custom:"message"}
-  if(pu === dro && pu !== OOL && pu !== BNE && pu !== CRUISE && !(state.puAddr && state.droAddr))
-    return {custom:"For a trip within " + pu + ", choose the street address for both the pick-up and the drop-off from the suggestions and we will price it."};
-  if(pu === dro && !sameSuburbTrip(pu)) return {custom:"Pick-up and drop-off are the same place — please choose two different locations."};
+  if(pu === dro && pu !== OOL && pu !== BNE && pu !== CRUISE && !(puAddr && droAddr))
+    return {custom: ret ? "For a return trip within " + pu + ", choose the street address for both the return pick-up and the return drop-off from the suggestions and we will price it."
+      : "For a trip within " + pu + ", choose the street address for both the pick-up and the drop-off from the suggestions and we will price it."};
+  if(pu === dro && !sameSuburbPair(pu, puAddr, droAddr)) return {custom: ret ? "The return pick-up and drop-off are the same place — please choose two different locations."
+    : "Pick-up and drop-off are the same place — please choose two different locations."};
   var isHub = function(p){ return p === OOL || p === BNE || p === CRUISE; };
   var bump = (pu === CRUISE || dro === CRUISE) ? CRUISE_EXTRA : 0;
   function plus(r){ return bump ? r.map(function(x){ return x + bump; }) : r; }
@@ -1815,6 +1870,7 @@ function refresh(){
   state.p2p = null; state.kmq = null;
   state.lastRates = null; state.stopX = null; state.stopExtra = 0;
   p2pSeq++; stopsSeq++;                       /* any quote still in flight is stale */
+  resetRet();
   showStops();
   /* By the hour needs only a starting point; the price is on the page. */
   if(state.hourly){
@@ -1839,6 +1895,31 @@ function refresh(){
   }
   cc.hidden = true;
   setTripKind(!!res.p2p);
+  /* A return from a different address: the return leg needs both its ends,
+     and is classified and quoted on its own, alongside the outbound. */
+  if(retOn()){
+    if(!state.rpu || !state.rdro){
+      /* place names as text, never as markup */
+      var rl = $("route-line"), rb1 = document.createElement("b"), rb2 = document.createElement("b");
+      rb1.textContent = state.pu; rb2.textContent = state.dro;
+      rl.textContent = "";
+      rl.appendChild(rb1); rl.appendChild(document.createTextNode(" → ")); rl.appendChild(rb2);
+      $("veh-grid").innerHTML = "<div class='quote-wait'>Choose where the return trip starts and ends to see the price.</div>";
+      qc.hidden = false; bc.hidden = true;
+      return;
+    }
+    if(retPriced()){
+      var rres = getRatesFor(state.rpu, state.rdro, state.rpuAddr, state.rdroAddr, true);
+      if(rres.custom){
+        qc.hidden = true; bc.hidden = true;
+        $("custom-msg").textContent = rres.custom;
+        $("cq-form").hidden = true;
+        cc.hidden = false;
+        return;
+      }
+      quoteRetLeg(rres);
+    }
+  }
   if(res.p2p){ quoteP2P(); return; }
   if(res.km){ quoteKm(); return; }
   $("route-line").innerHTML = "<b>" + state.pu + "</b> → <b>" + state.dro + "</b>";
@@ -1853,6 +1934,9 @@ function setTripKind(p2p){
   var fw = $("bf-flight-wrap"), rfw = $("bf-rflight-wrap");
   if (fw) fw.hidden = p2p;
   if (rfw) rfw.hidden = p2p || !isReturn();
+  /* A return from a different address decides by its own leg: the box shows
+     when the return pick-up or drop-off is an airport, whatever the outbound. */
+  if (rfw && retPriced()) rfw.hidden = !(isAirport(state.rpu) || isAirport(state.rdro));
 }
 
 /* Point-to-point: the server measures the road and bands it into a fixed
@@ -1878,9 +1962,7 @@ function quoteP2P(){
     $("route-line").innerHTML = "<b>" + state.pu + "</b> → <b>" + state.dro + "</b>" +
       (r.data.km ? " <span class='km'>· " + r.data.km + " km</span>" : "");
     var f = $("veh-fine");
-    if (f) f.textContent = (isReturn()
-      ? "All prices AUD, return (both legs, 10% off), GST inclusive."
-      : "All prices AUD, one-way, GST inclusive.") +
+    if (f) f.textContent = fineHead() +
       " Tolls included. A fixed price for this exact route — the same fare at any hour, no surge. Child seats $15 each.";
     renderGrid(r.data.fares);
     if (state.pu === state.dro) sameSuburbRoute(r.data.km);
@@ -1916,9 +1998,7 @@ function quoteKm(){
     $("route-line").innerHTML = "<b>" + state.pu + "</b> → <b>" + state.dro + "</b>" +
       (r.data.km ? " <span class='km'>· " + Math.round(r.data.km) + " km</span>" : "");
     var f = $("veh-fine");
-    if (f) f.textContent = (isReturn()
-      ? "All prices AUD, return (both legs, 10% off), GST inclusive."
-      : "All prices AUD, one-way, GST inclusive.") +
+    if (f) f.textContent = fineHead() +
       " Tolls included. A fixed price set by the road distance to the airport — the same fare at any hour, no surge. Child seats $15 each.";
     renderGrid(r.data.fares);
     track("km_quote", {route: state.pu + " -> " + state.dro, km: Math.round(r.data.km)});
@@ -2019,6 +2099,23 @@ function renderGrid(rates){
   var qc = $("quote-card"), bc = $("book-card");
   var res = { rates: rates };
   var grid = $("veh-grid"); grid.innerHTML = "";
+  /* A return from a different address waits for its return leg too (its own
+     quote, own sequence counter); quoteRetLeg() draws the grid when it lands.
+     A return leg that could not be priced keeps the custom-quote card up. */
+  var rr = null;
+  if (retPriced()) {
+    if (!state.ret.rates) {
+      state.lastRates = rates; state.ret.pending = rates;
+      if (!state.ret.failed) {
+        grid.innerHTML = "<div class='quote-wait'>Measuring the return route and fixing your price…</div>";
+        qc.hidden = false;
+      }
+      bc.hidden = true;
+      return;
+    }
+    rr = state.ret.rates;
+  }
+  syncRetLine(rr);
   /* Stops: the grid waits for the server's price for the extra distance, and
      shows each fare with it already added. A stop typed but not chosen from
      the list holds the grid back, so nobody books without the stop they meant. */
@@ -2090,12 +2187,16 @@ function renderGrid(rates){
        18-seater on point-to-point trips, and anything the
        point-to-point engine declined. */
     var sx = state.stopX ? state.stopX[i] : 0;
-    var byHand = v.quote || res.rates[i] == null || sx == null;
+    var byHand = v.quote || res.rates[i] == null || sx == null || (rr && rr[i] == null);
     var pp = (!byHand && fits && pax >= 3)
       ? "<span class='pp'>" + money(Math.round((res.rates[i] + sx) / pax)) + " each for " + pax + "</span>" : "";
     var badge = (i === recIdx) ? "<span class='rec'>Best fit</span>" : "";
     b.innerHTML = "<span class='veh-art'>" + VEH_SVG[i] + "</span><span class='name'>" + v.name + "</span>" + (v.model ? "<span class='model'>" + v.model + "</span>" : "") + "<span class='cap'>" + v.cap + "</span>" +
       "<span class='price'>" + (byHand ? "Quote <small>on request</small>"
+        : rr
+          /* each leg on its own fare, 10% off the pair - the server's sum */
+          ? money(returnTransfer(res.rates[i], rr[i]) + sx) + " <small>return</small>"
+            + "<small class='saving'>save " + money(res.rates[i] + rr[i] - returnTransfer(res.rates[i], rr[i])) + "</small>"
         : money(tripPrice(res.rates[i]) + sx) + " <small>" + (isReturn() ? "return" : state.hourly ? "for " + hoursSel() + " h" : "one-way") + "</small>"
           + (isReturn() ? "<small class='saving'>save " + money(res.rates[i] * 2 - returnTransfer(res.rates[i])) + "</small>" : "")) + "</span>" + pp + badge;
     b.addEventListener("click", function(){
@@ -2123,7 +2224,7 @@ function renderGrid(rates){
         $("book-card").hidden = true;
         $("custom-msg").textContent = "The " + v.name + " is quoted per job for this kind of trip — tell us the date, pick-up and drop-off and we will come straight back with a fixed price.";
         showCustom(v.name);
-        track("select_vehicle", {vehicle: v.name, route: state.pu + " -> " + state.dro});
+        track("select_vehicle", withRetRoute({vehicle: v.name, route: state.pu + " -> " + state.dro}, !!rr));
         var qs = grid.children;
         for (var qi = 0; qi < qs.length; qi++) qs[qi].classList.toggle("selected", qs[qi] === b);
         $("custom-card").scrollIntoView({behavior:"smooth", block:"start"});
@@ -2131,8 +2232,9 @@ function renderGrid(rates){
       }
       $("custom-card").hidden = true;
       state.vehicle = v.name; state.price = res.rates[i]; state.stopExtra = sx || 0;
-      track("select_vehicle", {vehicle: v.name, value: res.rates[i], currency: "AUD",
-        route: state.pu + " -> " + state.dro});
+      state.retPrice = rr ? rr[i] : null;
+      track("select_vehicle", withRetRoute({vehicle: v.name, value: res.rates[i], currency: "AUD",
+        route: state.pu + " -> " + state.dro}, !!rr));
       var all = grid.children;
       for(var k=0;k<all.length;k++) all[k].classList.toggle("selected", all[k] === b);
       syncTrailer();
@@ -2146,6 +2248,7 @@ function renderGrid(rates){
       }
       syncPayChoice();
       syncAddr();
+      syncRetAddr();
       $("book-card").hidden = false;
       $("book-card").scrollIntoView({behavior:"smooth", block:"start"});
     });
@@ -2184,6 +2287,187 @@ function addrPair(){
   return { pu: pu, dro: dro, line: [pu, dro].filter(Boolean).join(" to ") };
 }
 
+/* ---- return from a different address (Aman, 13 Dec 2026) ----------------
+   Optional, for a return only and never by the hour. Ticked, the return leg
+   has its own pick-up and drop-off (filled in with the way back to start with)
+   and, when they really differ from the way back, is priced on its own route
+   by exactly the engine the outbound uses - the zone tables (cruise +$25
+   included), point to point, or by distance to the airport - and the pair
+   gets the usual 10% off: Math.round((out + back) * 0.9), the server's own
+   sum. Child seats and the trailer stay per leg; stops stay on the outbound.
+   Unticked, or ticked but the same as the way back, nothing here changes a
+   price, a request or an event. */
+var retSeq = 0;
+var FINE_ONE = "All prices AUD, one-way, GST inclusive.";
+var FINE_RET = "All prices AUD, return (both legs, 10% off), GST inclusive.";
+var FINE_RET_DIFF = "All prices AUD, return from a different address (each leg priced on its own route, 10% off the pair), GST inclusive.";
+function fineHead(){ return retPriced() ? FINE_RET_DIFF : isReturn() ? FINE_RET : FINE_ONE; }
+/* Compared as the server compares them: trimmed, any case. */
+function sameName(a, b){ return String(a == null ? "" : a).trim().toLowerCase() === String(b == null ? "" : b).trim().toLowerCase(); }
+function addrKey(a){ return String(a == null ? "" : a).replace(/\s+/g, " ").trim().slice(0, 300).toLowerCase(); }
+function retOn(){ var c = $("rdiff"); return !!(c && c.checked) && isReturn() && !state.hourly; }
+/* A return end against the outbound end it would otherwise be: another place,
+   or (away from an airport) another street address picked for it. */
+function retEndChanged(which){
+  var pu = which === "pu";
+  var p = pu ? state.rpu : state.rdro, a = pu ? state.rpuAddr : state.rdroAddr;
+  var op = pu ? state.dro : state.pu, oa = pu ? state.droAddr : state.puAddr;
+  if (!p) return false;
+  if (!sameName(p, op)) return true;
+  return !hubPlace(p) && addrKey(a) !== addrKey(oa);
+}
+/* The return leg is priced on its own only when it really goes another way. */
+function retPriced(){ return retOn() && !!state.rpu && !!state.rdro && (retEndChanged("pu") || retEndChanged("do")); }
+function resetRet(){
+  retSeq++;                                   /* a return quote still in flight is stale */
+  state.ret = {rates:null, p2p:null, kmq:null, km:null, pending:null, failed:false};
+  state.retPrice = null;
+  var el = $("route-line-ret"); if (el) { el.hidden = true; el.textContent = ""; }
+}
+function legEnd(place, addr, loc){
+  var o = { suburb: place, address: addr || (place + ", QLD, Australia") };
+  if (loc && typeof loc.lat === "number" && typeof loc.lng === "number") { o.lat = loc.lat; o.lng = loc.lng; }
+  return o;
+}
+/* The return leg's one-way fares: from the tables at once, or from the same
+   /p2p-quote and /km-quote the outbound uses. Kept with the block the server
+   will measure again (returnP2p / returnKm), then the grid is drawn if the
+   outbound is already waiting for it. */
+function quoteRetLeg(rres){
+  var seq = ++retSeq;
+  if (rres.rates) { state.ret.rates = rres.rates; return; }
+  var landed = function(fares, km){
+    state.ret.rates = fares; state.ret.km = km;
+    if (state.ret.pending) renderGrid(state.ret.pending);
+  };
+  var failed = function(err, kind){
+    if (seq !== retSeq) return;
+    state.ret.failed = true;
+    $("quote-card").hidden = true; $("book-card").hidden = true;
+    var m = err && err.message;
+    $("custom-msg").textContent = (m && /quote it|price online|outside the area|by hand|suggestions|published fare/.test(m))
+      ? "For the return trip: " + m
+      : "We couldn’t fix a price for the return trip just now — send the booking through and we’ll come straight back with one, usually within the hour.";
+    showCustom("");
+    track(kind + "_quote_failed", {reason: String(m || err || "unknown").slice(0, 100), leg: "return"});
+  };
+  if (rres.p2p) {
+    var req = { pickup: legEnd(state.rpu, state.rpuAddr, state.rpuLoc), dropoff: legEnd(state.rdro, state.rdroAddr, state.rdroLoc) };
+    postJSON("/p2p-quote", req).then(function(r){
+      if (seq !== retSeq) return;
+      if (!(r.ok && r.data && r.data.fares)) throw new Error((r.data && r.data.error) || "no quote");
+      state.ret.p2p = { pickup: req.pickup, dropoff: req.dropoff };
+      landed(r.data.fares, r.data.km);
+    }).catch(function(err){ failed(err, "p2p"); });
+    return;
+  }
+  var hubIsPu = hubPlace(state.rpu);
+  var pl = hubIsPu ? legEnd(state.rdro, state.rdroAddr, state.rdroLoc) : legEnd(state.rpu, state.rpuAddr, state.rpuLoc);
+  postJSON("/km-quote", { pickup: state.rpu, dropoff: state.rdro, place: pl }).then(function(r){
+    if (seq !== retSeq) return;
+    if (!(r.ok && r.data && r.data.fares)) throw new Error((r.data && r.data.error) || "no quote");
+    state.ret.kmq = { place: pl };
+    landed(r.data.fares, r.data.km == null ? null : Math.round(r.data.km));
+  }).catch(function(err){ failed(err, "km"); });
+}
+/* The second route line, under the outbound one, while the return leg is
+   priced on its own. */
+function syncRetLine(rr){
+  var el = $("route-line-ret"); if (!el) return;
+  el.textContent = "";
+  if (!rr) { el.hidden = true; return; }
+  var first = function(a){ return String(a || "").split(",")[0]; };
+  var same = state.rpu === state.rdro;
+  var b1 = document.createElement("b"), b2 = document.createElement("b");
+  b1.textContent = same ? first(state.rpuAddr) : state.rpu;
+  b2.textContent = same ? first(state.rdroAddr) : state.rdro;
+  el.appendChild(document.createTextNode("Return: "));
+  el.appendChild(b1); el.appendChild(document.createTextNode(same ? " to " : " → ")); el.appendChild(b2);
+  if (same) el.appendChild(document.createTextNode(" (" + state.rpu + ")"));
+  if (state.ret.km) {
+    var k = document.createElement("span"); k.className = "km"; k.textContent = " · " + state.ret.km + " km";
+    el.appendChild(k);
+  }
+  el.hidden = false;
+}
+/* The return leg's street-address boxes: one for each return end that is not
+   an airport and is not simply the way back (that end keeps the address the
+   guest gave above, as the server does). Filled from a street address picked
+   in step one, and an address this put there follows its place. */
+function syncRetAddr(){
+  var on = retOn();
+  [["rpu", state.rpu, state.rpuAddr, "pu"], ["rdo", state.rdro, state.rdroAddr, "do"]].forEach(function(e){
+    var wrap = $("bf-" + e[0] + "-addr-wrap"), el = $("bf-" + e[0] + "-addr");
+    if (!wrap || !el) return;
+    var off = !on || !e[1] || hubPlace(e[1]) || !retEndChanged(e[3]);
+    wrap.hidden = off;
+    el.required = !off;
+    if (off) return;
+    var want = e[2] || "";
+    if (!el.value || el.value === el.dataset.autofill) { el.value = want; el.dataset.autofill = want; }
+  });
+  var row = $("bf-raddr-row"), a = $("bf-rpu-addr-wrap"), d = $("bf-rdo-addr-wrap");
+  if (!row || !a || !d) return;
+  row.hidden = a.hidden && d.hidden;
+  a.style.gridColumn = d.hidden ? "1 / -1" : ""; d.style.gridColumn = a.hidden ? "1 / -1" : "";
+}
+function returnAddrPair(){
+  var pu = $("bf-rpu-addr-wrap").hidden ? "" : $("bf-rpu-addr").value.trim();
+  var dro = $("bf-rdo-addr-wrap").hidden ? "" : $("bf-rdo-addr").value.trim();
+  return { pu: pu, dro: dro };
+}
+/* The return route exactly as the server will judge it from the request
+   (stripe-server.js returnLeg): null when it is the way back after all, so
+   nothing is sent and the return is priced as an ordinary one. */
+function retRoute(){
+  if (!retOn() || !state.rpu || !state.rdro) return null;
+  var ra = returnAddrPair(), oa = addrPair();
+  var differs = !sameName(state.rpu, state.dro) || !sameName(state.rdro, state.pu) ||
+    (!!addrKey(ra.pu) && addrKey(ra.pu) !== addrKey(oa.dro)) || (!!addrKey(ra.dro) && addrKey(ra.dro) !== addrKey(oa.pu));
+  return differs ? { pickup: state.rpu, dropoff: state.rdro, pickupAddress: ra.pu, dropoffAddress: ra.dro } : null;
+}
+/* the chosen vehicle priced on its own return leg, as the server will price it */
+function retChosen(){ return state.retPrice != null && state.price != null ? retRoute() : null; }
+/* One analytics parameter added for a return from a different address. */
+function withRetRoute(o, on){
+  if (on && state.rpu && state.rdro) o.return_route = state.rpu + " -> " + state.rdro;
+  return o;
+}
+function showRetDiff(){
+  var wrap = $("rdiff-wrap"), box = $("rdiff-box"), cb = $("rdiff");
+  if (!wrap || !box || !cb) return;
+  var can = isReturn() && !state.hourly;
+  wrap.hidden = !can;
+  box.hidden = !(can && cb.checked);
+}
+/* Ticked: the return starts as the way back, end for end. */
+function fillRetReverse(){
+  state.rpu = state.dro; state.rpuAddr = state.droAddr; state.rpuLoc = state.droLoc; state.rpuFollow = true;
+  state.rdro = state.pu; state.rdroAddr = state.puAddr; state.rdroLoc = state.puLoc; state.rdroFollow = true;
+  $("rpu").value = state.rpu ? $("do").value : "";
+  $("rdo").value = state.rdro ? $("pu").value : "";
+}
+function clearRetRoute(){
+  var cb = $("rdiff"); if (cb) cb.checked = false;
+  state.rpu = state.rdro = state.rpuAddr = state.rdroAddr = state.rpuLoc = state.rdroLoc = null;
+  state.rpuFollow = state.rdroFollow = false;
+  ["rpu", "rdo", "bf-rpu-addr", "bf-rdo-addr"].forEach(function(id){
+    var el = $(id); if (el) { el.value = ""; el.dataset.autofill = ""; }
+    var n = document.getElementById(id + "-note"); if (n) n.remove();
+  });
+  showRetDiff();
+  syncRetAddr();
+}
+/* The outbound changed: a return end still as filled in follows it. */
+function followRet(){
+  var cb = $("rdiff");
+  if (cb && cb.checked) {
+    if (state.rpuFollow) { state.rpu = state.dro; state.rpuAddr = state.droAddr; state.rpuLoc = state.droLoc; $("rpu").value = state.rpu ? $("do").value : ""; }
+    if (state.rdroFollow) { state.rdro = state.pu; state.rdroAddr = state.puAddr; state.rdroLoc = state.puLoc; $("rdo").value = state.rdro ? $("pu").value : ""; }
+  }
+  syncRetAddr();
+}
+
 /* Party size drives the quote card: best-fit badge, per-head price, and dimming
    for anything too small. Mirrored into bf-pax so the booking payload still
    carries a single number. Setting .value from script does not fire change, so
@@ -2216,8 +2500,23 @@ function addrPair(){
   if (bp) bp.addEventListener("change", function(){ apply(parseInt(bp.value, 10) || 1); });
 })();
 
-attachAC("pu", "pu-list", function(p, addr, loc, unlisted){ state.pu = p; state.puAddr = addr || null; state.puLoc = loc || null; state.puUnlisted = !!unlisted; syncAddr(); refresh(); });
-attachAC("do", "do-list", function(p, addr, loc, unlisted){ state.dro = p; state.droAddr = addr || null; state.droLoc = loc || null; state.droUnlisted = !!unlisted; syncAddr(); refresh(); });
+attachAC("pu", "pu-list", function(p, addr, loc, unlisted){ state.pu = p; state.puAddr = addr || null; state.puLoc = loc || null; state.puUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
+attachAC("do", "do-list", function(p, addr, loc, unlisted){ state.dro = p; state.droAddr = addr || null; state.droLoc = loc || null; state.droUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
+/* The return leg's own ends (a return from a different address): the same
+   list and Google search as the outbound. Touching one stops it following. */
+attachAC("rpu", "rpu-list", function(p, addr, loc){ state.rpu = p; state.rpuAddr = addr || null; state.rpuLoc = loc || null; state.rpuFollow = false; syncRetAddr(); refresh(); });
+attachAC("rdo", "rdo-list", function(p, addr, loc){ state.rdro = p; state.rdroAddr = addr || null; state.rdroLoc = loc || null; state.rdroFollow = false; syncRetAddr(); refresh(); });
+$("rdiff").addEventListener("change", function(){
+  if (this.checked) fillRetReverse(); else clearRetRoute();
+  showRetDiff();
+  syncRetAddr();
+  refresh();
+});
+/* The return's own street boxes (and, while it is ticked, the outbound ones)
+   decide whether the route differs from the way back, so the total follows. */
+["bf-rpu-addr", "bf-rdo-addr", "bf-pu-addr", "bf-do-addr"].forEach(function(id){
+  var el = $(id); if (el) el.addEventListener("input", function(){ if (retOn()) updateTotal(); });
+});
 [1, 2, 3].forEach(function(n){
   attachAC("stop" + n, "stop" + n + "-list", function(p, addr, loc){
     var s = null;
@@ -2276,6 +2575,9 @@ function setHourly(on){
   if (hh) hh.hidden = !on;
   if (on) { state.dro = "As directed"; state.droAddr = null; state.droLoc = null; state.droUnlisted = false; }
   else if (state.dro === "As directed") { state.dro = null; $("do").value = ""; }
+  /* no return from a different address by the hour */
+  if (on && $("rdiff") && $("rdiff").checked) clearRetRoute();
+  showRetDiff();
   syncAddr();
   refresh();
 }
@@ -2301,6 +2603,9 @@ function setHourly(on){
 })();
 
 $("swap").addEventListener("click", function(){
+  /* A return from a different address was set against the old direction;
+     swapping starts the return over as the plain way back (unticked). */
+  if ($("rdiff") && $("rdiff").checked) clearRetRoute();
   var a = $("pu").value, b = $("do").value;
   $("pu").value = b; $("do").value = a;
   var t = state.pu; state.pu = state.dro; state.dro = t;
@@ -2365,16 +2670,22 @@ function postJSON(path, body){
    two must be changed in the same commit. 10% off both legs; child seats and
    the trailer are charged per leg because they are needed on both journeys. */
 var RETURN_DISCOUNT = 0.10;
-function returnTransfer(fare){ return Math.round(fare * 2 * (1 - RETURN_DISCOUNT)); }
+/* A return from a different address (13 Dec 2026) prices each leg on its own
+   one-way fare: Math.round((out + back) * 0.9), stripe-server.js's own sum.
+   With no second fare the return leg is the outbound one, and fare + fare is
+   exactly fare * 2 in floating point, so every ordinary return is unchanged. */
+function returnTransfer(fare, back){ return Math.round((fare + (back == null ? fare : back)) * (1 - RETURN_DISCOUNT)); }
 function isReturn(){ var c = $("qc-return"); return !!(c && c.checked); }
 function tripPrice(fare){ return isReturn() ? returnTransfer(fare) : fare; }
 
 function currentTotal(){
   var seats = parseInt($("bf-seats").value, 10) || 0;
   var legs = isReturn() ? 2 : 1;
+  /* the return leg on its own fare when the server will price it so */
+  var rc = retChosen();
   /* Stops are on the outbound journey only, so their extra is added once,
      after the return discount - the same as stripe-server.js. */
-  return tripPrice(state.price)
+  return (rc ? returnTransfer(state.price, state.retPrice) : tripPrice(state.price))
        + (seats * SEAT_PRICE + ($("bf-trailer").checked ? TRAILER_PRICE : 0)) * legs
        + (state.stopX ? (state.stopExtra || 0) : 0);
 }
@@ -2411,7 +2722,7 @@ function updateTotal(){
   updateBagsNote();
   if(state.price == null) return;
   var nst = state.stopX ? pickedStops().length : 0;
-  $("total-label").textContent = "Total — " + state.vehicle + (isReturn() ? " (return)" : state.hourly ? " (" + hoursSel() + " h)" : "") +
+  $("total-label").textContent = "Total — " + state.vehicle + (isReturn() ? (retChosen() ? " (return from a different address)" : " (return)") : state.hourly ? " (" + hoursSel() + " h)" : "") +
     (nst ? " with " + nst + (nst === 1 ? " stop" : " stops") : "");
   $("total").textContent = "$" + currentTotal();
 }
@@ -2419,12 +2730,10 @@ function updateTotal(){
    moment the return is ticked. */
 function updateVehFine(){
   var f = $("veh-fine"); if (!f) return;
-  var one = "All prices AUD, one-way, GST inclusive.";
-  var ret = "All prices AUD, return (both legs, 10% off), GST inclusive.";
-  if (f.textContent.indexOf(one) === 0 || f.textContent.indexOf(ret) === 0) {
-    f.textContent = (isReturn() ? ret : one) + f.textContent.slice(
-      (f.textContent.indexOf(ret) === 0 ? ret : one).length);
-  }
+  var t = f.textContent;
+  /* the three openings fineHead() can give; whichever is there is replaced */
+  var cur = [FINE_RET_DIFF, FINE_RET, FINE_ONE].filter(function(s){ return t.indexOf(s) === 0; })[0];
+  if (cur) f.textContent = fineHead() + t.slice(cur.length);
 }
 $("bf-seats").addEventListener("change", updateTotal);
 $("bf-trailer").addEventListener("change", updateTotal);
@@ -2547,7 +2856,9 @@ $("bf-trailer").addEventListener("change", updateBagsNote);
     if (!c.checked) {
       if (rd) rd.value = ""; if (rt) rt.value = ""; if (rf) rf.value = "";
       var w = $("ret-warn"); if (w) { w.textContent = ""; w.hidden = true; }
+      if ($("rdiff") && $("rdiff").checked) clearRetRoute();
     }
+    showRetDiff();
     track("select_trip_type", {trip_type: c.checked ? "return" : "one-way"});
     updateVehFine();
     refresh();
@@ -2562,6 +2873,8 @@ $("bf-trailer").addEventListener("change", updateBagsNote);
     if (!d || !t) msg = "Please give both a date and a time for the return trip.";
     else if (od && (d < od || (d === od && t <= ot)))
       msg = "The return trip has to be after the outbound one.";
+    else if (retOn() && (!state.rpu || !state.rdro))
+      msg = "Please choose where the return trip starts and ends.";
     w.textContent = msg; w.hidden = !msg;
     return !msg;
   }
@@ -2572,7 +2885,7 @@ $("bf-trailer").addEventListener("change", updateBagsNote);
 })();
 
 function bookingPayload(){
-  return {
+  var p = {
     pickup: state.pu, dropoff: state.hourly ? "As directed" : state.dro,
     vehicle: state.vehicle,
     /* Hours for a by-the-hour hire; the server prices it from its own rate card. */
@@ -2617,6 +2930,20 @@ function bookingPayload(){
     userAgent: navigator.userAgent,
     webdriver: navigator.webdriver === true
   };
+  /* A return from a different address, sent only when it really differs from
+     the way back - otherwise the request is exactly what it always was. The
+     return leg's ends, its own street addresses, and the block its fare was
+     measured on, so the server prices the same leg again before charging. */
+  var rr = retRoute();
+  if (rr) {
+    p.returnPickup = rr.pickup;
+    p.returnDropoff = rr.dropoff;
+    if (rr.pickupAddress) p.returnPickupAddress = rr.pickupAddress;
+    if (rr.dropoffAddress) p.returnDropoffAddress = rr.dropoffAddress;
+    if (state.ret.p2p) p.returnP2p = { pickup: state.ret.p2p.pickup, dropoff: state.ret.p2p.dropoff };
+    if (state.ret.kmq) p.returnKm = { place: state.ret.kmq.place };
+  }
+  return p;
 }
 
 /* ---- minimum notice ----------------------------------------------------
@@ -2686,13 +3013,13 @@ $("book-form").addEventListener("submit", function(e){
   if(SERVER_URL){
     /* sent / sentValue: what the request was sent for - the guest may pick
        another vehicle before the reply lands */
-    var btn = $("submit-btn"), orig = btn.textContent, sent = state.vehicle, sentValue = currentTotal();
+    var btn = $("submit-btn"), orig = btn.textContent, sent = state.vehicle, sentValue = currentTotal(), sentRet = !!retChosen();
     btn.disabled = true; btn.textContent = "Sending…";
     postJSON("/request-booking", bookingPayload()).then(function(res){
       if(res.ok && res.data && res.data.ok){
         state.sentVehicle = sent;
-        track("booking_request", {value: sentValue, currency: "AUD",
-          vehicle: sent, route: state.pu + " -> " + state.dro});
+        track("booking_request", withRetRoute({value: sentValue, currency: "AUD",
+          vehicle: sent, route: state.pu + " -> " + state.dro}, sentRet));
         if (state.vehicle && state.vehicle !== sent) {
           /* another vehicle was chosen while sending: the same as choosing it after the reply */
           btn.disabled = false; btn.textContent = orig; state.sentVehicle = null;
@@ -2724,7 +3051,8 @@ function cqStops(){
 }
 function cqTrip(){
   if (state.hourly) return (state.pu || "") + ", " + hoursSel() + " hours as directed";
-  return (state.pu || "") + " -> " + (state.dro || "") + (isReturn() ? " (return)" : "");
+  return (state.pu || "") + " -> " + (state.dro || "") + (isReturn()
+    ? (retPriced() ? " (return from " + state.rpu + " to " + state.rdro + ")" : " (return)") : "");
 }
 function showCustom(vehicle){
   cqVehicle = vehicle || "";
@@ -2755,6 +3083,10 @@ $("cq-form").addEventListener("submit", function(e){
   var stops = cqStops(), b = $("cq-send");
   var lines = ["Pick-up: " + (state.puAddr || state.pu || "-")];
   if (!state.hourly) lines.push("Drop-off: " + (state.droAddr || state.dro || "-"));
+  if (retPriced()) {
+    lines.push("Return pick-up: " + (state.rpuAddr || state.rpu));
+    lines.push("Return drop-off: " + (state.rdroAddr || state.rdro));
+  }
   if (stops.length) lines.push("Stops: " + stops.join(" | "));
   lines.push("Trip type: " + (state.hourly ? hoursSel() + " hours as directed" : isReturn() ? "return" : "one-way"));
   lines.push("The website said: " + $("custom-msg").textContent);
@@ -2769,7 +3101,7 @@ $("cq-form").addEventListener("submit", function(e){
     if (!(res.ok && res.data && res.data.ok)) throw new Error((res.data && res.data.error) || "not sent");
     b.textContent = "Sent ✓";
     say("Thank you — we have your trip (reference " + res.data.ref + "). We will come back with a fixed price, usually within the hour, and a copy is on its way to your email.", true);
-    track("quote_request", {route: (state.pu || "") + " -> " + (state.dro || "")});
+    track("quote_request", withRetRoute({route: (state.pu || "") + " -> " + (state.dro || "")}, retPriced()));
   }).catch(function(err){
     b.disabled = false; b.textContent = "Send for a fixed price";
     say("We could not send that just now. Please call or WhatsApp +61 481 437 772 and we will price it straight away.", false);
@@ -2790,12 +3122,12 @@ $("pay-btn").addEventListener("click", function(){
      gets nothing is indistinguishable in GA4 from one who never clicked at all.
      checkout_attempt minus begin_checkout is the size of that hole. Not in
      ADS_CONVERSIONS, so it creates no Ads conversion. */
-  track("checkout_attempt", {value: currentTotal(), currency: "AUD",
-    vehicle: state.vehicle, route: state.pu + " -> " + state.dro});
+  track("checkout_attempt", withRetRoute({value: currentTotal(), currency: "AUD",
+    vehicle: state.vehicle, route: state.pu + " -> " + state.dro}, !!retChosen()));
   postJSON("/create-checkout", bookingPayload()).then(function(res){
     if(res.ok && res.data && res.data.url){
-      track("begin_checkout", {value: currentTotal(), currency: "AUD",
-        vehicle: state.vehicle, route: state.pu + " -> " + state.dro});
+      track("begin_checkout", withRetRoute({value: currentTotal(), currency: "AUD",
+        vehicle: state.vehicle, route: state.pu + " -> " + state.dro}, !!retChosen()));
       location.href = res.data.url;
     }
     else { throw new Error(res.data && res.data.error); }
@@ -2831,6 +3163,8 @@ $("copy-btn").addEventListener("click", function(){
 });
 
 function buildRequest(){
+  /* a return from a different address: both legs' fares, and its route */
+  var rc = retChosen();
   var lines = [
     "NEW BOOKING REQUEST — Sky Transfers website",
     "",
@@ -2839,7 +3173,7 @@ function buildRequest(){
     (state.hourly ? "Fare: " + money(state.price) + " for " + hoursSel() + " hours" : "Fare: " + money(state.price) + " one-way"),
     (state.hourly ? "Hire: BY THE HOUR — " + hoursSel() + " hours as directed" : isReturn() ? "Trip: RETURN (" + $("bf-rdate").value + " " + $("bf-rtime").value +
       ($("bf-rflight").value ? ", flight " + $("bf-rflight").value : "") +
-      ") — " + money(returnTransfer(state.price)) + " for both legs" : "Trip: one-way"),
+      ") — " + money(rc ? returnTransfer(state.price, state.retPrice) : returnTransfer(state.price)) + " for both legs" : "Trip: one-way"),
     "Baby/child seats: " + $("bf-seats").value + " ($" + SEAT_PRICE + " each)",
     "Luggage trailer: " + ($("bf-trailer").checked ? "YES (+$" + TRAILER_PRICE + ")" : "No"),
     (state.stopX && pickedStops().length
@@ -2859,6 +3193,15 @@ function buildRequest(){
     "Exact pick-up/drop-off address: " + addrPair().line,
     "Notes: " + (notesWithLuggage() || "-")
   ];
+  if (rc) {
+    /* after the RETURN line, and after the address line - only for this kind of
+       return, so every other request reads exactly as before */
+    lines.splice(6, 0, "Return route: " + rc.pickup + " -> " + rc.dropoff,
+      "Return leg fare: " + money(state.retPrice) + " one-way (each leg priced on its own route, 10% off the pair)");
+    var at = lines.indexOf("Exact pick-up/drop-off address: " + addrPair().line) + 1;
+    if (rc.pickupAddress) lines.splice(at++, 0, "Return pick-up address: " + rc.pickupAddress);
+    if (rc.dropoffAddress) lines.splice(at, 0, "Return drop-off address: " + rc.dropoffAddress);
+  }
   var subject = "Booking request: " + state.pu + " -> " + state.dro + " (" + $("bf-date").value + ")";
   return {subject: subject, body: lines.join("\n")};
 }
@@ -3134,8 +3477,9 @@ document.addEventListener("DOMContentLoaded", function(){
 window.initGPlaces = function(){
   try{
     if(!window.google || !google.maps || !google.maps.places) return;
-    /* both address boxes, pick-up and drop-off */
-    ["bf-pu-addr", "bf-do-addr"].forEach(function(id){
+    /* both address boxes, pick-up and drop-off, and the return leg's own two
+       (a return from a different address) */
+    ["bf-pu-addr", "bf-do-addr", "bf-rpu-addr", "bf-rdo-addr"].forEach(function(id){
       var el = document.getElementById(id);
       if(!el) return;
       var ac = new google.maps.places.Autocomplete(el, {
@@ -3150,6 +3494,8 @@ window.initGPlaces = function(){
           var label = p.formatted_address || "";
           if(p.name && label.indexOf(p.name) !== 0) label = p.name + ", " + label;
           if(label) el.value = label;
+          /* a return box decides whether the return route differs, so the total is redrawn */
+          if(label && id.indexOf("bf-r") === 0) el.dispatchEvent(new Event("input"));
         }
       });
     });
@@ -3181,7 +3527,8 @@ if (typeof GMAPS_KEY !== "undefined" && GMAPS_KEY) {
     }
     /* Safety net: any focus on the address field itself, however it is reached. */
     document.addEventListener("focusin", function(e){
-      if (e.target && (e.target.id === "bf-pu-addr" || e.target.id === "bf-do-addr")) loadPlaces();
+      if (e.target && (e.target.id === "bf-pu-addr" || e.target.id === "bf-do-addr" ||
+          e.target.id === "bf-rpu-addr" || e.target.id === "bf-rdo-addr")) loadPlaces();
     });
   })();
 }

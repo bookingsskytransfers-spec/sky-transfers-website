@@ -2049,14 +2049,21 @@ function writeFaresJson() {
     /* Stated as a formula, not just a sentence, so an assistant can price a
        return itself instead of guessing or asking. Must match RETURN_DISCOUNT
        in stripe-server.js and index.html. */
+    /* A return can come back from a different address (13 Dec 2026): each leg
+       is priced on its own one-way fare, then 10% comes off the pair. The
+       same route both ways is the special case outbound = return. */
     return_trips: {
       available: true,
       discount_percent: 10,
-      formula: 'round(one_way_fare * 2 * 0.9)',
-      basis: 'Both legs of a return are the same fare, and the pair is discounted 10%. '
-           + 'Booked as one booking, with its own return date and time. Child seats and '
-           + 'the luggage trailer are charged per leg, and are not discounted.',
+      formula: 'round((outbound_fare + return_fare) * 0.9)',
+      same_route_formula: 'round(one_way_fare * 2 * 0.9)',
+      basis: 'Both legs on one booking, with its own return date and time, and the pair is discounted 10%. '
+           + 'The return can come back the same way (both legs the same fare) or from a different address: '
+           + 'then each leg is priced on its own one-way fare and 10% comes off the pair. Child seats and '
+           + 'the luggage trailer are charged per leg, and are not discounted. Stops on the way are on the '
+           + 'outbound leg only and are not discounted.',
       example: { one_way: 80, return_total: 144, saved: 16 },
+      example_different_return_address: { outbound_fare: 245, return_fare: 125, return_total: 333, saved: 37 },
     },
     /* Neither of these is derived from the airport tables, so they are stated
        here and MUST match p2p-fare.js (ladders, adders, loading) and

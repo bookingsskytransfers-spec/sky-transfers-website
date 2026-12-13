@@ -512,6 +512,15 @@
         <div><label for="nb-rtime">Return pick-up time</label><input id="nb-rtime" type="time"></div>
         <div><label for="nb-rflight">Return flight (optional)</label><input id="nb-rflight" placeholder="JQ432" maxlength="40"></div>
       </div>
+      <p style="margin:0 0 10px" id="nb-rdiff-wrap" hidden><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer">
+        <input type="checkbox" id="nb-rdiff"> Return from a different address</label>
+        <span class="muted">&nbsp;(each leg priced on its own one-way fare, then 10% off the pair)</span></p>
+      <div id="nb-rdiff-box" hidden>
+      <div class="row2" style="margin-bottom:10px">
+        <div><label for="nb-rpickup">Return pick-up (suburb or airport &mdash; choose from the list)</label><input id="nb-rpickup" list="nb-places" placeholder="Start typing a suburb…" autocomplete="off"></div>
+        <div><label for="nb-rdropoff">Return drop-off (suburb or airport &mdash; choose from the list)</label><input id="nb-rdropoff" list="nb-places" placeholder="Start typing a suburb…" autocomplete="off"></div>
+      </div>
+      </div>
       <div class="row3" style="margin-bottom:10px">
         <div><label for="nb-pax">Passengers</label><input id="nb-pax" type="number" min="1" max="53" value="2"></div>
         <div><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-top:26px">
@@ -527,6 +536,11 @@
       <div class="row2" style="margin-bottom:10px">
         <div><label for="nb-pu-address">Pick-up address <span class="muted">(street &amp; number or hotel; blank at an airport)</span></label><input id="nb-pu-address" autocomplete="off"></div>
         <div id="nb-do-address-wrap"><label for="nb-do-address">Drop-off address <span class="muted">(blank at an airport)</span></label><input id="nb-do-address" autocomplete="off"></div>
+      </div>
+      <!-- a return from a different address: its street addresses right under the outbound ones (shown with the tick) -->
+      <div class="row2" id="nb-raddr-row" hidden style="margin-bottom:10px">
+        <div><label for="nb-rpu-address">Return pick-up address <span class="muted">(blank at an airport)</span></label><input id="nb-rpu-address" autocomplete="off" maxlength="300"></div>
+        <div><label for="nb-rdo-address">Return drop-off address <span class="muted">(blank at an airport)</span></label><input id="nb-rdo-address" autocomplete="off" maxlength="300"></div>
       </div>
       <div id="nb-stops-wrap">
       <div class="row3" style="margin-bottom:4px">
@@ -1210,7 +1224,63 @@
     var card = $("nb-card");
     if (!card) return;
     var ret = $("nb-return");
-    ret.addEventListener("change", function(){ $("nb-return-row").hidden = !ret.checked; });
+    /* A return from a different address (13 Dec 2026): only on a return, never
+       on hourly hire. Ticking it fills the reverse of the outbound to edit;
+       left as the reverse, nothing is sent and it is an ordinary return. */
+    var rdiff = $("nb-rdiff");
+    function rdiffOn(){ return ret.checked && rdiff.checked && !$("nb-rdiff-wrap").hidden; }
+    function showRdiff(){
+      $("nb-rdiff-wrap").hidden = !ret.checked || nbKind() === "hourly";
+      if ($("nb-rdiff-wrap").hidden) rdiff.checked = false;
+      $("nb-rdiff-box").hidden = !rdiff.checked;
+      $("nb-raddr-row").hidden = !rdiff.checked;
+    }
+    /* the reverse street line for a return end, while it is the same place */
+    function reverseAddr(which){
+      var place = nbVal(which === "pu" ? "nb-rpickup" : "nb-rdropoff");
+      var out = nbVal(which === "pu" ? "nb-dropoff" : "nb-pickup");
+      return place && place.toLowerCase() === out.toLowerCase() ? nbVal(which === "pu" ? "nb-do-address" : "nb-pu-address") : "";
+    }
+    /* an address box keeps what was typed into it, but one still holding the
+       auto-filled line follows its place (a new place clears the old hotel) */
+    function syncRetAddr(which){
+      var el = $(which === "pu" ? "nb-rpu-address" : "nb-rdo-address");
+      if (el.value.trim() && el.value !== (el.getAttribute("data-auto") || "")) return;
+      var v = reverseAddr(which); el.value = v; el.setAttribute("data-auto", v);
+    }
+    /* A return place box still holding what was filled in from the outbound
+       (or empty) follows it: correcting the outbound drop-off after ticking
+       moves the return pick-up with it, and its address follows in turn. A
+       place the office typed or picked itself stays put. */
+    function followPlace(which){
+      var el = $(which === "pu" ? "nb-rpickup" : "nb-rdropoff");
+      if (el.value.trim() && el.value !== (el.getAttribute("data-auto") || "")) return;
+      var v = nbVal(which === "pu" ? "nb-dropoff" : "nb-pickup");
+      el.value = v; el.setAttribute("data-auto", v);
+    }
+    function fillRdiff(){
+      followPlace("pu"); followPlace("do");
+      syncRetAddr("pu"); syncRetAddr("do");
+    }
+    function resetRdiff(){
+      ["nb-rpickup", "nb-rdropoff", "nb-rpu-address", "nb-rdo-address"].forEach(function(id){ $(id).value = ""; $(id).removeAttribute("data-auto"); });
+    }
+    function clearRdiff(){
+      rdiff.checked = false;
+      resetRdiff();
+      showRdiff();
+    }
+    ret.addEventListener("change", function(){ $("nb-return-row").hidden = !ret.checked; showRdiff(); });
+    /* unticked, the boxes are emptied, so ticking again starts from the
+       reverse of the outbound as it is then */
+    rdiff.addEventListener("change", function(){ if (rdiff.checked) fillRdiff(); else resetRdiff(); showRdiff(); });
+    $("nb-rpickup").addEventListener("change", function(){ syncRetAddr("pu"); });
+    $("nb-rdropoff").addEventListener("change", function(){ syncRetAddr("do"); });
+    /* the outbound changing after the box was ticked */
+    function outChanged(){ if (rdiff.checked) fillRdiff(); }
+    ["nb-pickup", "nb-dropoff", "nb-pu-address", "nb-do-address"].forEach(function(id){
+      $(id).addEventListener("input", outChanged); $(id).addEventListener("change", outChanged);
+    });
     /* Transfer, or the vehicle held for set hours (hourly hire / charter):
        no drop-off, no return leg, no stops. */
     for (var h = 1; h <= 16; h++) {
@@ -1225,6 +1295,7 @@
       $("nb-dropoff-wrap").hidden = hourly; $("nb-hours-wrap").hidden = !hourly; $("nb-hours-note").hidden = !hourly;
       $("nb-return-wrap").hidden = hourly; $("nb-stops-wrap").hidden = hourly; $("nb-do-address-wrap").hidden = hourly;
       if (hourly) { ret.checked = false; $("nb-return-row").hidden = true; }
+      showRdiff();
     }
     [].forEach.call(document.querySelectorAll('input[name="nb-kind"]'), function(r){
       r.addEventListener("change", function(){ if (r.checked) setKind(r.value); });
@@ -1256,7 +1327,7 @@
          re-prices the booking - the server keeps the stored total and tells the
          guest what changed. Only what the price is built from re-prices it. */
       var KEEPS = "Changing only the date, time, flight, passengers, contact details, address or notes keeps the price exactly as it is: nothing is re-priced, refunded or charged, and the guest's email says what changed. ";
-      var PRICED = "Changing the route, vehicle, child seats, trailer, stops, return trip or hours re-prices it";
+      var PRICED = "Changing the route, vehicle, child seats, trailer, stops, return trip, return route or hours re-prices it";
       $("nb-amend-how").textContent = amendPaid && b.depositPct && b.balance > 0 && !b.balanceLinkUrl
         ? "the DEPOSIT is paid ($" + Math.round(Number(b.total || 0) - Number(b.balance || 0)) + " of $" + Number(b.total || 0).toFixed(0) + "). " + KEEPS + PRICED + " and the balance owing changes to match; nothing is asked for until you press Send balance link. If the new price is below what's been paid, the difference is refunded automatically."
         : !amendPaid && b && b.depositPct
@@ -1291,6 +1362,14 @@
       $("nb-notes").value = b.notes || ""; $("nb-override").value = "";
       var st = b.stops || [];
       $("nb-stop1").value = st[0] || ""; $("nb-stop2").value = st[1] || ""; $("nb-stop3").value = st[2] || "";
+      /* a return from a different address, as stored (blank: the reverse) */
+      clearRdiff();
+      if (hasRet && !b.hours && (b.returnPickup || b.returnDropoff || b.returnPickupAddress || b.returnDropoffAddress)) {
+        rdiff.checked = true;
+        $("nb-rpickup").value = b.returnPickup || b.dropoff || ""; $("nb-rdropoff").value = b.returnDropoff || b.pickup || "";
+        $("nb-rpu-address").value = b.returnPickupAddress || ""; $("nb-rdo-address").value = b.returnDropoffAddress || "";
+      }
+      showRdiff();
       setAmend(b.ref, b);
       reveal(card); card.scrollIntoView({ behavior: "smooth", block: "start" });
     };
@@ -1312,6 +1391,13 @@
         depositPct: nbVal("nb-deposit")
       };
       if (amendRef) delete body.depositPct;
+      /* only when ticked: the server drops a "different" route that is the reverse */
+      if (!hourly && rdiffOn()) {
+        body.returnPickup = nbVal("nb-rpickup"); body.returnDropoff = nbVal("nb-rdropoff");
+        body.returnPickupAddress = nbVal("nb-rpu-address"); body.returnDropoffAddress = nbVal("nb-rdo-address");
+        if (!body.returnPickup || !body.returnDropoff) { show($("nb-msg"), "Choose where the return trip starts and ends, or untick 'Return from a different address'."); return; }
+        if (body.returnPickup.toLowerCase() === body.returnDropoff.toLowerCase()) { show($("nb-msg"), "The return pick-up and drop-off are the same place."); return; }
+      }
       btn.disabled = true; show($("nb-msg"), "");
       var path = amendRef ? "/admin/web-booking/amend" : "/admin/web-booking/create";
       if (amendRef) { body.ref = amendRef; if (amendPaid) body.manualMoney = $("nb-manual").checked; }
@@ -1321,6 +1407,7 @@
                ? "Changed " + d.ref + ": " + (d.changes && d.changes.length ? d.changes.join("; ") : "no trip details changed") +
                  ". Price unchanged at $" + d.total + " - nothing re-priced, refunded or charged. "
                : "Changed " + d.ref + ": was $" + d.was + ", now $" + d.total + ". ") +
+             (d.legs ? "Return from a different address: $" + d.legs.out + " out + $" + d.legs.back + " back, 10% off the pair. " : "") +
              (d.refunded ? "$" + d.refunded + " refunded to the guest's card. " : "") +
              (d.balance && d.balanceLink ? (d.priceKept ? "The $" + d.balance + " balance is still owing; the email repeats its link. " : "Guest emailed a link for the $" + d.balance + " balance. ")
               : d.balance ? "$" + d.balance + " balance owing - not asked for yet (Send balance link when ready). " : "") +
@@ -1330,11 +1417,13 @@
                         : d.status === "confirmed" || d.status === "paid" ? "No email on the booking, so only the office copy was sent."
                         : "Not emailed - it is still a request; confirm it from the dispatch email when ready."))
           : ("Booked " + d.ref + " for $" + d.total + ". " +
+             (d.legs ? "Return from a different address: $" + d.legs.out + " out + $" + d.legs.back + " back, 10% off the pair. " : "") +
              (d.emailed ? "Confirmation sent to " + d.emailed + (d.payUrl ? (d.deposit ? " with a link for the $" + d.deposit + " deposit (" + d.depositPct + "%). Send the balance from Web bookings when you're ready." : " with the payment link.") : ".")
                         : "No email address given, so only the office copy was sent.")), true);
         setAmend(null);
         card.querySelectorAll("input:not([type=radio]):not([type=checkbox]),textarea").forEach(function(el){ el.value = ""; });
         $("nb-return").checked = false; $("nb-return-row").hidden = true; $("nb-trailer").checked = false;
+        clearRdiff();
         $("nb-pax").value = "2"; $("nb-seats").value = "0"; $("nb-deposit").value = "20";
         setKind("transfer"); $("nb-hours").value = "8";
         loadWeb();
@@ -1374,7 +1463,9 @@
                  /* The flight we meet on the way back - the one worth tracking. */
                  + (b.returnFlight ? " \u00b7 " + b.returnFlight : "") : ""),
            (b.pickup || "?") + " \u2192 " + (b.dropoff || "?")
-             + (b.returnDate ? "  (RETURN)" : "")
+             + (b.returnDate ? "  (RETURN" + (b.returnPickup || b.returnDropoff
+                 /* a return from a different address: where it really goes */
+                 ? ": " + (b.returnPickup || b.dropoff || "?") + " \u2192 " + (b.returnDropoff || b.pickup || "?") : "") + ")" : "")
              + (b.hours ? (b.hours > 6 ? "  (CHARTER \u00b7 " : "  (BY THE HOUR \u00b7 ") + b.hours + " h)" : "")
              + (b.stops && b.stops.length ? "  \u00b7 via " + b.stops.join(" \u2192 ") : ""),
            (b.name || "") + (b.phone ? "  \u00b7  " + b.phone : ""),
