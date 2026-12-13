@@ -175,7 +175,10 @@
     c.appendChild(top);
 
     var r = el("div", "route");
-    var a1 = el("a"); a1.href = maps(j.address && j.leg === "out" ? j.address : j.from); a1.target = "_blank"; a1.rel = "noopener";
+    /* each end's own street address when the server gives one (puAddress /
+       doAddress, 13 Dec 2026), else the place name; an older server: as before */
+    var hasEnds = j.puAddress != null || j.doAddress != null;
+    var a1 = el("a"); a1.href = maps(hasEnds ? (j.puAddress || j.from) : (j.address && j.leg === "out" ? j.address : j.from)); a1.target = "_blank"; a1.rel = "noopener";
     a1.appendChild(el("span", "", "Pick up")); a1.appendChild(document.createTextNode(j.from)); r.appendChild(a1);
     if (j.hours && (!j.to || j.to === "As directed")) {
       r.appendChild(el("div", "facts", "By the hour — " + j.hours + " hours as directed"));
@@ -184,7 +187,7 @@
         var as = el("a"); as.href = maps(s); as.target = "_blank"; as.rel = "noopener";
         as.appendChild(el("span", "", "Stop " + (i + 1))); as.appendChild(document.createTextNode(s)); r.appendChild(as);
       });
-      var a2 = el("a"); a2.href = maps(j.address && j.leg === "ret" ? j.address : j.to); a2.target = "_blank"; a2.rel = "noopener";
+      var a2 = el("a"); a2.href = maps(hasEnds ? (j.doAddress || j.to) : (j.address && j.leg === "ret" ? j.address : j.to)); a2.target = "_blank"; a2.rel = "noopener";
       a2.appendChild(el("span", "", "Drop off")); a2.appendChild(document.createTextNode(j.to)); r.appendChild(a2);
     }
     c.appendChild(r);

@@ -397,6 +397,24 @@
         <div class="ac stop-row" id="stop-row2" hidden><label for="stop2">Stop 3 on the way</label><input id="stop2" autocomplete="off" spellcheck="false" placeholder="Street address or suburb"><button class="stop-x" type="button" data-stop="2" aria-label="Remove stop 3">&times;</button><div class="ac-list" id="stop2-list" hidden></div></div>
         <p style="margin:10px 0 0"><button class="linkbtn" id="add-stop" type="button">+ Add a stop on the way</button></p>
       </div>
+      <!-- a return from a different address: under the route, above the vehicle prices, as on the website (return trips only) -->
+      <div class="field" id="rdiff-wrap" hidden>
+        <label class="chk" for="rdiff"><input type="checkbox" id="rdiff"> Coming back from / going to a different address <span class="muted">(the return leg is priced on its own)</span></label>
+      </div>
+      <div id="rdiff-box" hidden>
+        <div class="row2">
+          <div class="ac" id="rpu-wrap">
+            <label for="rpu">Return pick-up</label>
+            <input id="rpu" autocomplete="off" spellcheck="false" placeholder="Street address, suburb or airport">
+            <div class="ac-list" id="rpu-list" hidden></div>
+          </div>
+          <div class="ac" id="rdro-wrap">
+            <label for="rdro">Return drop-off</label>
+            <input id="rdro" autocomplete="off" spellcheck="false" placeholder="Street address, suburb or airport">
+            <div class="ac-list" id="rdro-list" hidden></div>
+          </div>
+        </div>
+      </div>
       <p class="hint" id="place-hint">Type a street address, a hotel, a suburb or an airport and pick from the list &mdash; any trip across the Gold Coast and Brisbane is priced on the spot, the same fares as our website.</p>
 
       <div id="quote" hidden>
@@ -431,6 +449,10 @@
       <div class="field">
         <label for="addr">Exact pick-up or drop-off address</label>
         <input id="addr" placeholder="Start typing — addresses complete as you go">
+      </div>
+      <div class="field" id="raddr-wrap" hidden>
+        <label for="raddr">Exact return pick-up or drop-off address</label>
+        <input id="raddr" placeholder="Hotel name and street for the return leg">
       </div>
       <div class="row2">
         <div><label for="seats">Child seats <span class="muted">$15 each</span></label>
@@ -700,9 +722,12 @@
         if (b.status !== "confirmed") tr.className = "void";
         cell(tr, b.ref, [b.clientRef ? "Your ref " + b.clientRef : "", b.bookedBy ? "by " + b.bookedBy : ""].filter(Boolean).join(" · "));
         cell(tr, b.date + " " + b.time, b.returnDate ? "Return " + b.returnDate + " " + (b.returnTime || "") : "");
+        /* a return from a different address names its own route */
+        var retOwn = b.returnDate && (b.returnPickup || b.returnDropoff || b.returnAddress);
         cell(tr, b.hours ? (b.rateCardKind === "pkg" ? b.route + " · " + b.hours + " h included" : b.pickup + " · " + b.hours + " h as directed") : b.route,
           [b.tourRef ? "Tour: " + (b.tourName || b.tourRef) + " · " + b.tourSeq + " of " + (b.tourCount || b.tourSeq) : "",
-           b.stops && b.stops.length ? "via " + b.stops.length + (b.stops.length === 1 ? " stop" : " stops") : "", b.returnDate ? "Return trip" : ""].filter(Boolean).join(" · "));
+           b.stops && b.stops.length ? "via " + b.stops.length + (b.stops.length === 1 ? " stop" : " stops") : "",
+           retOwn ? "Return " + (b.returnPickup || b.dropoff) + " → " + (b.returnDropoff || b.pickup) : b.returnDate ? "Return trip" : ""].filter(Boolean).join(" · "));
         cell(tr, b.passenger, b.email || "");
         tr.appendChild(tripCell(b));
         cell(tr, money(b.total), b.cardPaid ? "paid by card" : b.payUrl ? "card link made" : "", "num");
@@ -1066,7 +1091,8 @@
     var hint = p.kind === "pkg" ? "Met at " + p.from + ", then " + p.hours + " hours with the car and driver, ending at the hotel."
       : p.kind === "park" ? "From the hotel to " + p.park + " and back again, one price for both trips."
       : p.kind === "charter" ? p.hours + " hours with the car and driver on the Gold Coast, as directed."
-      : "One way" + ($("pf-ret").checked ? ", plus the return trip — each at the card price" : " — tick the box to add the return trip") + ".";
+      : "One way" + ($("pf-ret").checked ? ", plus the return trip the same way back — each at the card price. Coming back from a different address? Use the New booking form below and tick the different address box"
+        : " — tick the box to add the return trip") + ".";
     $("pf-hint").textContent = hint;
   }
   $("pf-ret").addEventListener("change", function(){ prodLayout(); prodQuote(); });
@@ -1393,6 +1419,8 @@
     var withRet = kind === "return" || (sv && sv.kind === "park");
     $("ret-wrap").hidden = !withRet;
     if (!withRet) { $("rdate").value = ""; $("rtime").value = ""; $("rflight").value = ""; }
+    /* a different return address is for an ordinary return only */
+    if (kind !== "return") clearRetDiff(); else showRetDiff();
     if (sv) {
       if (sv.kind === "pkg") {
         $("pu-wrap").hidden = true; state.pu = sv.from; state.puEnd = { suburb: sv.from }; $("pu").value = sv.from; state.fixedPu = true;
@@ -1441,6 +1469,17 @@
     else setTrip(b.hours ? "hourly" : b.returnDate ? "return" : "one", true);
     setStops(b.hours ? [] : b.stops);
     $("rdate").value = b.returnDate || ""; $("rtime").value = b.returnTime || ""; $("rflight").value = b.returnFlight || "";
+    /* a return from a different address comes back ticked, with its own ends */
+    clearRetDiff();
+    if (state.trip === "return" && b.returnDate && (b.returnPickup || b.returnDropoff || b.returnAddress)) {
+      $("rdiff").checked = true;
+      state.rpu = b.returnPickup || b.dropoff; state.rpuEnd = ends.retPickup || { suburb: state.rpu };
+      state.rdro = b.returnDropoff || b.pickup; state.rdroEnd = ends.retDropoff || { suburb: state.rdro };
+      $("rpu").value = (state.rpuEnd.address && state.rpuEnd.lat != null) ? state.rpuEnd.address : state.rpu;
+      $("rdro").value = (state.rdroEnd.address && state.rdroEnd.lat != null) ? state.rdroEnd.address : state.rdro;
+      $("raddr").value = b.returnAddress || ""; $("raddr").dataset.autofill = "";
+      showRetDiff();
+    }
     $("date").value = b.date; $("time").value = b.time;
     $("pname").value = b.passenger; $("pphone").value = b.phone || "";
     $("pemail").value = b.email || ""; $("cref").value = b.clientRef || "";
@@ -1459,10 +1498,11 @@
     $("form-title").textContent = "New booking";
     $("edit-banner").hidden = true;
     $("cancel-edit-wrap").hidden = true;
-    ["pname","pphone","pemail","cref","flight","addr","notes","pu","dro","date","time","rdate","rtime","rflight"].forEach(function(id){ $(id).value = ""; });
+    ["pname","pphone","pemail","cref","flight","addr","notes","pu","dro","date","time","rdate","rtime","rflight","rpu","rdro","raddr"].forEach(function(id){ $(id).value = ""; });
     $("addr").dataset.autofill = "";
     $("pax").value = 2; $("seats").value = "0"; $("trailer").value = "false"; $("hours").value = "3";
     state.pu = state.dro = state.puEnd = state.droEnd = null;
+    clearRetDiff();
     setStops([]);
     setTrip("one", true);
     showCardTrip(false);
@@ -1559,12 +1599,98 @@
     if (!el.value || el.value === el.dataset.autofill) { el.value = want; el.dataset.autofill = want; }
   }
 
+  /* ---- a return from a different address (13 Dec 2026) ----
+     Ticked, the return leg gets its own pick-up and drop-off - the same place
+     list and Google search as the outbound - and its own exact address, and
+     the server prices that leg on its own one-way fare. An ordinary return
+     only: hourly hire, rate card services and interstate come back the same
+     way. Not ticked, nothing extra is sent, exactly as before. */
+  function retDiffAllowed(){ return state.trip === "return"; }
+  function retDiff(){ return retDiffAllowed() && $("rdiff").checked; }
+  /* the return leg's street address(es), unless the agent typed their own */
+  function syncRetAddr(){
+    var el = $("raddr");
+    var a = state.rpuEnd && state.rpuEnd.lat != null ? state.rpuEnd.address : "";
+    var b = state.rdroEnd && state.rdroEnd.lat != null ? state.rdroEnd.address : "";
+    var want = a && b ? "From " + a + " to " + b : (a || b);
+    if (!want) { if (el.value && el.value === el.dataset.autofill) { el.value = ""; el.dataset.autofill = ""; } return; }
+    if (!el.value || el.value === el.dataset.autofill) { el.value = want; el.dataset.autofill = want; }
+  }
+  function showRetDiff(){
+    var allowed = retDiffAllowed();
+    $("rdiff-wrap").hidden = !allowed;
+    if (!allowed) $("rdiff").checked = false;
+    $("rdiff-box").hidden = !retDiff();
+    $("raddr-wrap").hidden = !retDiff();
+  }
+  /* the return boxes forgotten (state and fields), the tick left as it is */
+  function resetRetDiff(){
+    ["rpu", "rdro", "raddr"].forEach(function(id){ $(id).value = ""; });
+    $("raddr").dataset.autofill = "";
+    state.rpu = state.rdro = state.rpuEnd = state.rdroEnd = null;
+    state.rpuFollow = state.rdroFollow = false;
+  }
+  function clearRetDiff(){
+    $("rdiff").checked = false;
+    resetRetDiff();
+    showRetDiff();
+  }
+  var sameTxt = function(a, b){ return String(a == null ? "" : a).trim().toLowerCase() === String(b == null ? "" : b).trim().toLowerCase(); };
+  /* two ends are the same pick: the same place and the same street (if any) */
+  function sameEnd(a, b){
+    a = a || {}; b = b || {};
+    var ga = a.lat != null ? a.address : "", gb = b.lat != null ? b.address : "";
+    return sameTxt(a.suburb, b.suburb) && sameTxt(ga, gb);
+  }
+  /* the return box auto-filled from the ends, unless the agent typed their own:
+     the return ends' streets, else (still the reverse) the outbound's address */
+  function refreshRetAddr(){
+    var el = $("raddr");
+    if (el.value && el.value !== el.dataset.autofill) return;
+    el.value = ""; el.dataset.autofill = "";
+    syncRetAddr();
+    if (!el.value && state.rpuFollow && state.rdroFollow && $("addr").value.trim()) { el.value = $("addr").value.trim(); el.dataset.autofill = el.value; }
+  }
+  /* Ticked but still just the way back (both places reversed, and the exact
+     address empty, the outbound's own, or only what was auto-filled from the
+     outbound's two ends reversed): an ordinary return, so nothing extra is
+     sent and the return leg is not priced again. */
+  function retIsReverse(){
+    if (!sameTxt(state.rpu, state.dro) || !sameTxt(state.rdro, state.pu)) return false;
+    var r = $("raddr").value.trim();
+    if (!r || sameTxt(r, $("addr").value)) return true;
+    return r === $("raddr").dataset.autofill && sameEnd(state.rpuEnd, state.droEnd) && sameEnd(state.rdroEnd, state.puEnd);
+  }
+  /* the reverse of the outbound, into any return end the agent has not chosen */
+  function followRet(){
+    if (!state.rpuFollow && !state.rdroFollow) return;
+    if (state.rpuFollow) { state.rpu = state.dro; state.rpuEnd = state.droEnd; $("rpu").value = state.dro ? $("dro").value : ""; }
+    if (state.rdroFollow) { state.rdro = state.pu; state.rdroEnd = state.puEnd; $("rdro").value = state.pu ? $("pu").value : ""; }
+    refreshRetAddr();
+  }
+  $("rdiff").addEventListener("change", function(){
+    /* unticked, everything is forgotten, so ticking again starts from the
+       reverse of the outbound as it is then */
+    resetRetDiff();
+    if ($("rdiff").checked) {
+      /* start from the reverse of the outbound, ready to change either end;
+         an end not changed keeps following the outbound */
+      state.rpuFollow = state.rdroFollow = true;
+      followRet();
+    }
+    showRetDiff(); quote();
+  });
+  $("addr").addEventListener("input", function(){ if (retDiff() && state.rpuFollow && state.rdroFollow) refreshRetAddr(); });
+
   function attachAC(inputId, listId, which){
     var input = $(inputId), list = $(listId), idx = -1, items = [], timer = null, gpTimer = null;
     function close(){ list.hidden = true; idx = -1; }
     function set(name, end){
       state[which] = name; state[which + "End"] = end;
-      syncAddr(); quote();
+      syncAddr();
+      if (which === "rpu" || which === "rdro") { state[which + "Follow"] = false; syncRetAddr(); }
+      if (which === "pu" || which === "dro") followRet();
+      quote();
     }
     function draw(){
       list.innerHTML = "";
@@ -1619,7 +1745,12 @@
         set(name, end);
       });
     }
-    input.addEventListener("input", function(){ clearTimeout(timer); state[which] = null; state[which + "End"] = null; render(); quote(); });
+    input.addEventListener("input", function(){
+      clearTimeout(timer); state[which] = null; state[which + "End"] = null;
+      /* a return end being typed is the agent's own from now on */
+      if (which === "rpu" || which === "rdro") state[which + "Follow"] = false;
+      render(); quote();
+    });
     input.addEventListener("focus", render);
     input.addEventListener("blur", function(){ timer = setTimeout(close, 150); });
     input.addEventListener("keydown", function(e){
@@ -1635,6 +1766,8 @@
   }
   attachAC("pu", "pu-list", "pu");
   attachAC("dro", "dro-list", "dro");
+  attachAC("rpu", "rpu-list", "rpu");
+  attachAC("rdro", "rdro-list", "rdro");
 
   /* ---- stops on the way: up to three, outbound only, priced by the extra
      distance on the server - the website's own charge. ---- */
@@ -1700,6 +1833,12 @@
              date: $("date").value, time: $("time").value,
              returnDate: isRet() ? $("rdate").value : "", returnTime: isRet() ? $("rtime").value : "" };
     if (state.trip === "card" && state.svc) b.service = state.svc.id;
+    /* a return from a different address: only when ticked and not still just
+       the way back (the server drops it again if it is the reverse anyway) */
+    if (retDiff() && !retIsReverse()) {
+      b.returnPickup = state.rpu || ""; b.returnDropoff = state.rdro || ""; b.returnAddress = $("raddr").value.trim();
+      b.ends.retPickup = state.rpuEnd || null; b.ends.retDropoff = state.rdroEnd || null;
+    }
     return b;
   }
   function doQuote(preselect){
@@ -1709,6 +1848,7 @@
     if (!state.pu || (needsDro() && !state.dro)) { $("quote").hidden = true; $("noquote").hidden = true; return; }
     var pend = state.trip !== "hourly" && pendingStop();
     if (pend) { $("quote").hidden = true; show($("noquote"), "Choose stop " + pend + " from the list to see the price."); return; }
+    if (retDiff() && (!state.rpu || !state.rdro)) { $("quote").hidden = true; show($("noquote"), "Choose where the return trip starts and ends from the list to see the price."); return; }
     var grid = $("veh-grid");
     grid.innerHTML = '<div class="muted">Pricing…</div>'; $("quote").hidden = false; $("noquote").hidden = true;
     api("/agent/quote", { method: "POST", body: tripBody() })
@@ -1726,7 +1866,8 @@
           b.innerHTML = '<span class="n"></span><span class="f"></span><span class="t"></span><span class="c"></span>';
           b.querySelector(".n").textContent = v.vehicle;
           b.querySelector(".f").textContent = money(v.total);
-          b.querySelector(".t").textContent = unit + (v.stopsExtra > 0 ? " · incl. " + money(v.stopsExtra) + " for stops" : "") +
+          b.querySelector(".t").textContent = unit + (v.retFare != null ? " · " + money(v.fare) + " out + " + money(v.retFare) + " back" : "") +
+            (v.stopsExtra > 0 ? " · incl. " + money(v.stopsExtra) + " for stops" : "") +
             (v.surcharge && v.surcharge.length ? " · incl. " + v.surcharge.join(", ") : "");
           if (d.net) { b.querySelector(".c").textContent = "rate card · net"; b.querySelector(".c").className = "c net"; }
           else b.querySelector(".c").textContent = v.commission != null ? "you earn " + money(v.commission) : "";
@@ -1777,15 +1918,18 @@
     if (state.trip === "card" && !state.svc) return "Choose a rate card service.";
     if (needsDro()) required[state.trip === "card" ? "Surfers hotel" : "Drop-off"] = state.dro;
     if (isRet()) { required[state.trip === "card" ? "Date to collect them" : "Return date"] = $("rdate").value; required[state.trip === "card" ? "Time to collect them" : "Return pick-up time"] = $("rtime").value; }
+    if (retDiff()) { required["Return pick-up"] = state.rpu; required["Return drop-off"] = state.rdro; }
     for (var k in required) {
       if (!String(required[k] || "").trim()) return "Please fill in: " + k;
     }
+    if (retDiff() && String(state.rpu).toLowerCase() === String(state.rdro).toLowerCase() &&
+        (!state.rpuEnd || !state.rdroEnd || !state.rpuEnd.lat || (state.rpuEnd.address || "") === (state.rdroEnd.address || ""))) return "The return pick-up and drop-off are the same place.";
     if (state.trip !== "hourly" && pendingStop()) return "Choose stop " + pendingStop() + " from the list, or remove it.";
     return "";
   }
   function bookingPayload(){
     var t = tripBody();
-    return {
+    var p = {
       pickup: t.pickup, dropoff: t.dropoff, ends: t.ends, hourly: t.hourly, stops: t.stops, vehicle: state.vehicle, service: t.service,
       date: $("date").value, time: $("time").value,
       returnDate: isRet() ? $("rdate").value : "", returnTime: isRet() ? $("rtime").value : "",
@@ -1795,6 +1939,9 @@
       pax: $("pax").value, flight: $("flight").value.trim(), address: $("addr").value.trim(),
       childSeats: $("seats").value, trailer: $("trailer").value, notes: $("notes").value.trim()
     };
+    /* a return from a different address (its ends ride in t.ends) */
+    if (t.returnPickup != null) { p.returnPickup = t.returnPickup; p.returnDropoff = t.returnDropoff; p.returnAddress = t.returnAddress; }
+    return p;
   }
   $("book-btn").addEventListener("click", function(){
     var problem = formProblem();
@@ -1875,7 +2022,8 @@
     state.tour.push({
       p: p, vehicle: state.vehicle, total: state.total,
       route: hourly ? state.pu + " · " + $("hours").value + " h as directed" : state.pu + " → " + state.dro,
-      kind: [state.trip === "return" ? "return " + niceDate(p.returnDate) + " " + p.returnTime : "", stops ? "via " + stops + (stops === 1 ? " stop" : " stops") : ""].filter(Boolean).join(" · "),
+      kind: [state.trip === "return" ? "return " + niceDate(p.returnDate) + " " + p.returnTime + (p.returnPickup ? ", " + p.returnPickup + " → " + p.returnDropoff : "") : "",
+             stops ? "via " + stops + (stops === 1 ? " stop" : " stops") : ""].filter(Boolean).join(" · "),
       extras: [seats ? seats + (seats === 1 ? " child seat" : " child seats") : "", p.trailer === "true" ? "trailer" : ""].filter(Boolean).join(", ")
     });
     state.tour.sort(function(a, b){ return (a.p.date + a.p.time) < (b.p.date + b.p.time) ? -1 : 1; });
@@ -1883,10 +2031,10 @@
     if (!$("tour-ref").value.trim() && p.clientRef) $("tour-ref").value = p.clientRef;
     saveTour(); drawTour();
     /* clear the trip, keep the passenger for the next leg */
-    ["pu","dro","date","time","rdate","rtime","rflight","flight","addr","notes"].forEach(function(id){ $(id).value = ""; });
+    ["pu","dro","date","time","rdate","rtime","rflight","flight","addr","notes","rpu","rdro","raddr"].forEach(function(id){ $(id).value = ""; });
     $("addr").dataset.autofill = "";
     state.pu = state.dro = state.puEnd = state.droEnd = null;
-    setStops([]); setTrip("one", true);
+    setStops([]); setTrip("one", true); clearRetDiff();
     $("quote").hidden = true; $("noquote").hidden = true;
     state.vehicle = null; setBookState();
     show($("book-msg"), "Trip added — " + state.tour.length + (state.tour.length === 1 ? " trip" : " trips") +
