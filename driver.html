@@ -94,6 +94,29 @@
   .job,.week{box-shadow:var(--shadow)}
   .contact a{background:var(--card)}
   [hidden]{display:none!important}
+  /* ---- the greet sign (15 Dec 2026): held up at arrivals, so always
+     black on white whatever the phone's theme, as big as it will go ---- */
+  .signbtn{display:block;width:100%;margin:10px 0 0;padding:14px 12px;border:2px solid var(--gold);border-radius:12px;
+    background:var(--gold-soft);color:var(--ink);font:inherit;font-size:18px;font-weight:800;cursor:pointer;letter-spacing:.01em}
+  .signbtn:active{transform:translateY(1px)}
+  html.gs-open,html.gs-open body{overflow:hidden}
+  .gs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:#FFFFFF;color:#0B1220;color-scheme:light;
+    display:flex;flex-direction:column;width:100vw;height:100vh;height:100dvh;
+    padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .gs-brand{flex:0 0 auto;background:#101828;color:#E0B84C;border-bottom:3px solid #C9A227;text-align:center;
+    font-size:13px;font-weight:800;letter-spacing:.32em;padding:7px 8px 6px;text-indent:.32em}
+  .gs-stage{flex:1 1 auto;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;padding:3vmin 4vmin;overflow:hidden}
+  .gs-text{display:block;width:100%;margin:0;text-align:center;font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    font-weight:800;line-height:1.1;color:#0B1220;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none}
+  .gs-hint{margin:0;text-align:center;color:#64748B;font-size:18px;font-weight:600;max-width:22em;padding:0 12px}
+  .gs-bar{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px 6px}
+  .gs-bar button,.gs-edit button{background:#FFFFFF;color:#475569;border:1px solid #CBD5E1;border-radius:8px;
+    font:inherit;font-size:14px;font-weight:600;padding:7px 14px;cursor:pointer}
+  .gs-edit{flex:0 0 auto;background:#F8FAFC;border-top:1px solid #E2E8F0;padding:10px 10px 12px;
+    display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+  .gs-edit input{flex:1 1 220px;min-width:0;font:inherit;font-size:18px;padding:9px 10px;border:1px solid #94A3B8;border-radius:8px;color:#0B1220;background:#FFFFFF}
+  .gs-edit button.gs-show{background:#101828;color:#F6F2E8;border-color:#101828}
+  .gs-edit small{flex:1 0 100%;text-align:center;color:#64748B;font-size:12.5px}
 </style>
 </head>
 <body>
@@ -109,6 +132,24 @@
   <p class="date" style="margin:18px 4px 0">When you press &ldquo;I'm on location&rdquo;, your phone may ask to share your location. Please allow it: the office keeps it as proof you were there if a guest doesn't show. It's taken only at that moment, never tracked.</p>
   <div id="pay" hidden></div>
 </main>
+<div id="gs" class="gs" role="dialog" aria-modal="true" aria-label="Greet sign" hidden>
+  <div id="gs-brand" class="gs-brand" hidden>SKY TRANSFERS</div>
+  <div id="gs-stage" class="gs-stage">
+    <p id="gs-text" class="gs-text"></p>
+    <p id="gs-hint" class="gs-hint" hidden>No name on this booking - tap Edit to type one</p>
+  </div>
+  <form id="gs-edit" class="gs-edit" hidden>
+    <input id="gs-input" type="text" maxlength="50" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Words on the sign">
+    <button type="submit" class="gs-show">Show</button>
+    <button type="button" id="gs-reset">Reset to booking</button>
+    <button type="button" id="gs-cancel">Cancel</button>
+    <small>Kept on this phone only - the office and the booking don't change.</small>
+  </form>
+  <div class="gs-bar">
+    <button type="button" id="gs-editbtn">Edit</button>
+    <button type="button" id="gs-close">Close</button>
+  </div>
+</div>
 <script>
 (function(){
   var API = "https://sky-transfers-booking-server.onrender.com";
@@ -162,6 +203,7 @@
       list.appendChild(el("h2", "", g[0]));
       these.forEach(function(j){ list.appendChild(card(j)); });
     });
+    signRefreshed(jobs);
   }
 
   function card(j){
@@ -208,6 +250,13 @@
       var sms = el("a", "", "Text guest"); sms.href = "sms:" + j.phone.replace(/[^\d+]/g, ""); ct.appendChild(sms);
       if (j.flight) { var fl = el("a", "", "Flight status"); fl.href = "https://www.google.com/search?q=" + encodeURIComponent(j.flight + " flight status"); fl.target = "_blank"; fl.rel = "noopener"; ct.appendChild(fl); }
       c.appendChild(ct);
+    }
+    /* The greet sign, on every job still to be driven (15 Dec 2026). */
+    if (j.status !== "done" && j.status !== "declined") {
+      var sb = el("button", "signbtn", "Greet sign");
+      sb.type = "button";
+      sb.addEventListener("click", function(){ openSign(j); });
+      c.appendChild(sb);
     }
 
     var nx = NEXT[j.status];
@@ -301,6 +350,168 @@
       });
       box.appendChild(el("p", "date", "Only jobs marked Done count. Anything wrong? Message the office before pay day."));
     }).catch(function(err){ box.innerHTML = ""; msg(err.message); });
+  }
+
+  /* ---- the greet sign (15 Dec 2026) ---------------------------------------
+     Full screen, black on white, the words as big as they will go. It shows
+     what the booking asked for, else the passenger's name. "Edit" changes
+     it on this phone only (kept per job, never sent anywhere); "Reset to
+     booking" puts the booking's words back. Our name across the top only
+     on our own website's guests. The minute refresh redraws the job list
+     underneath and never touches the sign. */
+  var gs = $("gs"), SIGN = null, signLock = null, SIGN_KEY = "sky_driver_sign:";
+  function cleanSign(v, max){
+    return String(v == null ? "" : v).replace(/["\u201C\u201D\u201E\u201F\u2033]/g, "")
+      .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, " ")
+      .replace(/\s+/g, " ").trim().slice(0, max || 50).trim();
+  }
+  function signKey(s){ return SIGN_KEY + s.ref + ":" + s.leg; }
+  function localSign(s){
+    try { var v = JSON.parse(localStorage.getItem(signKey(s)) || "null"); return v && typeof v.text === "string" ? cleanSign(v.text) : ""; } catch (e) { return ""; }
+  }
+  function keepLocalSign(s, text){
+    try { if (text) localStorage.setItem(signKey(s), JSON.stringify({ text: text, at: Date.now() })); else localStorage.removeItem(signKey(s)); } catch (e) {}
+  }
+  /* edits for jobs long gone are tidied away after three weeks */
+  (function(){
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i), o = null;
+        if (!k || k.indexOf(SIGN_KEY) !== 0) continue;
+        try { o = JSON.parse(localStorage.getItem(k)); } catch (e) {}
+        if (!o || !(o.at > Date.now() - 21 * 864e5)) localStorage.removeItem(k);
+      }
+    } catch (e) {}
+  })();
+  function bookingSign(j){ return cleanSign(j.sign != null ? j.sign : j.guest, 80); }
+  function signWords(){ return SIGN ? (localSign(SIGN) || SIGN.sign) : ""; }
+  function setSignText(w){
+    var t = $("gs-text");
+    /* the "tap Edit" hint is pointless while the driver is already editing */
+    t.textContent = w; t.hidden = !w; $("gs-hint").hidden = !!w || !$("gs-edit").hidden;
+    fitSign();
+  }
+  function showSign(){ setSignText(signWords()); }
+  /* the largest whole-pixel size at which the words fit the space, broken
+     only between words, in three lines at most */
+  function fitSign(){
+    if (gs.hidden) return;
+    var t = $("gs-text"); if (t.hidden || !t.textContent) return;
+    var st = $("gs-stage"), cs = getComputedStyle(st);
+    var W = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    var H = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    if (!(W > 0 && H > 0)) return;
+    t.style.overflowWrap = "normal";
+    function fits(px){
+      t.style.fontSize = px + "px";
+      return t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= H + 1 && Math.round(t.scrollHeight / (px * 1.1)) <= 3;
+    }
+    var lo = 8, hi = Math.max(9, Math.floor(Math.min(H, W)));
+    /* one word too long for the screen even at 8px: only then break inside
+       the word, and still at the largest size that fits */
+    if (!fits(lo)) { t.style.overflowWrap = "anywhere"; if (!fits(lo)) { t.style.fontSize = lo + "px"; return; } }
+    if (fits(hi)) return;
+    while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+    t.style.fontSize = lo + "px";
+  }
+  var fitQueued = false;
+  function refit(){ if (fitQueued || gs.hidden) return; fitQueued = true; requestAnimationFrame(function(){ fitQueued = false; fitSign(); }); }
+  window.addEventListener("resize", refit);
+  window.addEventListener("orientationchange", function(){ refit(); setTimeout(refit, 300); });
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", refit);
+  document.addEventListener("fullscreenchange", refit);
+  document.addEventListener("webkitfullscreenchange", refit);
+  /* keep the screen on while the sign is up; a phone may say no */
+  function wake(){
+    if (gs.hidden || !navigator.wakeLock || !navigator.wakeLock.request) return;
+    try {
+      navigator.wakeLock.request("screen").then(function(l){
+        /* closed meanwhile, or an earlier request already holds one: let
+           this one go, so Close never leaves a second lock behind */
+        if (gs.hidden || (signLock && !signLock.released)) { try { l.release().catch(function(){}); } catch (e) {} return; }
+        signLock = l;
+        try { l.addEventListener("release", function(){ if (signLock === l) signLock = null; }); } catch (e) {}
+      }).catch(function(){});
+    } catch (e) {}
+  }
+  function fullScreen(){
+    var d = document.documentElement, f = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!f) return;
+    try { var p = f.call(d); if (p && p.catch) p.catch(function(){}); } catch (e) {}
+  }
+  function openSign(j){
+    SIGN = { ref: j.ref, leg: j.leg, sign: bookingSign(j), brand: j.signBrand === true };
+    $("gs-brand").hidden = !SIGN.brand;
+    $("gs-edit").hidden = true;
+    gs.hidden = false;
+    document.documentElement.classList.add("gs-open");
+    showSign();
+    /* the phone's back gesture closes the sign, not the page */
+    try { if (!backPending && !(history.state && history.state.gs)) history.pushState({ gs: 1 }, ""); } catch (e) {}
+    wake(); fullScreen();
+    setTimeout(refit, 250);
+  }
+  function closeSign(fromHistory){
+    if (gs.hidden) return;
+    gs.hidden = true; $("gs-edit").hidden = true; SIGN = null;
+    document.documentElement.classList.remove("gs-open");
+    if (signLock) { try { signLock.release().catch(function(){}); } catch (e) {} signLock = null; }
+    try { var fe = document.fullscreenElement || document.webkitFullscreenElement, x = document.exitFullscreen || document.webkitExitFullscreen;
+      if (fe && x) { var p = x.call(document); if (p && p.catch) p.catch(function(){}); } } catch (e) {}
+    if (!fromHistory) { try { if (history.state && history.state.gs) { backPending = true; history.back(); } } catch (e) {} }
+  }
+  /* Close steps back over the sign's history entry. That step lands a moment
+     later; if the sign was opened again in between, it must not close it -
+     the reopened sign gets its own entry instead. */
+  var backPending = false;
+  window.addEventListener("popstate", function(){
+    if (backPending) {
+      backPending = false;
+      if (!gs.hidden) { try { if (!(history.state && history.state.gs)) history.pushState({ gs: 1 }, ""); } catch (e) {} }
+      return;
+    }
+    if (!gs.hidden) closeSign(true);
+  });
+  /* reloaded with the sign's history step on top: start clean */
+  try { if (history.state && history.state.gs) history.replaceState(null, ""); } catch (e) {}
+  document.addEventListener("visibilitychange", function(){ if (document.visibilityState === "visible" && !gs.hidden) { wake(); refit(); } });
+  document.addEventListener("keydown", function(e){
+    if (gs.hidden || (e.key !== "Escape" && e.key !== "Esc")) return;
+    e.preventDefault();
+    if (!$("gs-edit").hidden) closeEditor(); else closeSign(false);
+  });
+  $("gs-close").addEventListener("click", function(){ closeSign(false); });
+  function closeEditor(){
+    $("gs-edit").hidden = true;
+    if (document.activeElement === $("gs-input")) $("gs-input").blur();
+    showSign();
+  }
+  $("gs-editbtn").addEventListener("click", function(){
+    if (!$("gs-edit").hidden) { closeEditor(); return; }
+    $("gs-input").value = signWords();
+    $("gs-edit").hidden = false;
+    setSignText(signWords());
+    $("gs-input").focus(); try { $("gs-input").select(); } catch (e) {}
+  });
+  /* what is typed shows straight away; it is kept only on "Show" */
+  /* an emptied box previews the booking's words - what "Show" would then put back */
+  $("gs-input").addEventListener("input", function(){ setSignText(cleanSign($("gs-input").value) || (SIGN ? SIGN.sign : "")); });
+  $("gs-edit").addEventListener("submit", function(e){
+    e.preventDefault();
+    var v = cleanSign($("gs-input").value);
+    keepLocalSign(SIGN, v && v !== SIGN.sign ? v : "");
+    closeEditor();
+  });
+  $("gs-reset").addEventListener("click", function(){ keepLocalSign(SIGN, ""); closeEditor(); });
+  $("gs-cancel").addEventListener("click", closeEditor);
+  /* a refresh while the sign is up: the same sign stays; only if the office
+     changed the booking's words does the text follow (never while editing) */
+  function signRefreshed(jobs){
+    if (!SIGN || gs.hidden) return;
+    var j = jobs.filter(function(x){ return x.ref === SIGN.ref && x.leg === SIGN.leg; })[0];
+    if (!j) return;
+    var b = bookingSign(j);
+    if (b !== SIGN.sign) { SIGN.sign = b; if ($("gs-edit").hidden) showSign(); }
   }
 
   $("refresh").addEventListener("click", function(){ if (payOpen) loadPay(); else load(); });

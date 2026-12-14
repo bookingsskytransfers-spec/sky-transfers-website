@@ -611,6 +611,8 @@
       </div>
       <p class="muted" style="margin:0 0 10px">Stops are on the outbound journey and priced by the extra road distance they add &mdash; the price includes them automatically. Type a full street address for accuracy.</p>
       </div>
+      <!-- Greet sign (15 Dec 2026): rides in the notes as Greet sign: "TEXT". -->
+      <div style="margin-bottom:10px"><label for="nb-sign">Name on the greet sign (optional)</label><input id="nb-sign" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Leave blank to show the passenger's name"></div>
       <div style="margin-bottom:10px"><label for="nb-notes">Notes (optional)</label><input id="nb-notes" autocomplete="off"></div>
       <div class="row3" style="margin-bottom:12px">
         <div><label for="nb-override">Override total $ (only if no online price, or a special rate)</label>
@@ -1290,6 +1292,33 @@
   var nbLoad = function(){};
   var nbAmend = function(){};
   function nbVal(id){ var el = $(id); return el ? (el.type === "checkbox" ? el.checked : el.value.trim()) : ""; }
+  /* Greet sign (15 Dec 2026): what the chauffeur's sign says, when it is not
+     simply the guest's name. It rides in the notes as one line,
+     Greet sign: "TEXT". (the website's format), after any child seat and
+     luggage lines and before the rest. Cleaned here and again by the server:
+     no double quotes, control characters or line breaks, single spaces, at
+     most 50 characters. Amend takes the line out of the notes into its own
+     box and puts it back in the same place, so it never doubles up. */
+  function signText(v){
+    return String(v == null ? "" : v).replace(/"/g, "").replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ").trim().slice(0, 50).trim();
+  }
+  var SIGN_LINE = /(^|\s)Greet sign: "([^"]*)"\.(?=\s|$)/;
+  function signSplit(notes){
+    var s = String(notes == null ? "" : notes), sign = null, m;
+    while ((m = SIGN_LINE.exec(s))) {
+      if (sign === null) sign = m[2];
+      var a = s.slice(0, m.index).replace(/\s+$/, ""), z = s.slice(m.index + m[0].length).replace(/^\s+/, "");
+      s = a + (a && z ? " " : "") + z;
+    }
+    return { sign: sign === null ? "" : signText(sign), rest: s };
+  }
+  function signJoin(rest, sign){
+    var t = signText(sign), r = String(rest == null ? "" : rest).trim();
+    if (!t) return r;
+    var head = (/^(?:Child seats?: [^.\n]*\.\s*)?(?:Luggage: [^.\n]*\.\s*)?/.exec(r) || [""])[0];
+    return [head.trim(), 'Greet sign: "' + t + '".', r.slice(head.length).trim()].filter(Boolean).join(" ");
+  }
   (function(){
     var card = $("nb-card");
     if (!card) return;
@@ -1429,7 +1458,7 @@
       var pa = b.puAddress || "", da = b.doAddress || "";
       if (!pa && !da && b.address) { if (/Airport|Cruise Terminal/.test(b.pickup || "") && !b.hours) da = b.address; else pa = b.address; }
       $("nb-pu-address").value = pa; $("nb-do-address").value = b.hours ? "" : da;
-      $("nb-notes").value = b.notes || ""; $("nb-override").value = "";
+      var sp = signSplit(b.notes || ""); $("nb-notes").value = sp.rest; $("nb-sign").value = sp.sign; $("nb-override").value = "";
       var st = b.stops || [];
       $("nb-stop1").value = st[0] || ""; $("nb-stop2").value = st[1] || ""; $("nb-stop3").value = st[2] || "";
       /* a return from a different address, as stored (blank: the reverse) */
@@ -1454,7 +1483,7 @@
         returnFlight: ret.checked ? nbVal("nb-rflight") : "",
         pax: nbVal("nb-pax"), childSeats: nbVal("nb-seats"), trailer: nbVal("nb-trailer"), flight: nbVal("nb-flight"),
         name: nbVal("nb-name"), phone: nbVal("nb-phone"), email: nbVal("nb-email"),
-        pickupAddress: nbVal("nb-pu-address"), dropoffAddress: hourly ? "" : nbVal("nb-do-address"), notes: nbVal("nb-notes"),
+        pickupAddress: nbVal("nb-pu-address"), dropoffAddress: hourly ? "" : nbVal("nb-do-address"), notes: signJoin(nbVal("nb-notes"), nbVal("nb-sign")),
         stops: hourly ? [] : [nbVal("nb-stop1"), nbVal("nb-stop2"), nbVal("nb-stop3")].filter(function(x){ return x.length >= 3; }),
         overrideTotal: nbVal("nb-override"),
         mode: document.querySelector('input[name="nb-mode"]:checked').value,
