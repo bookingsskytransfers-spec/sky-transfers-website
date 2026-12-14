@@ -240,6 +240,20 @@
     .bk-list .job-time{font-size:21px}
     .bk-list .job-name{font-size:20px}
   }
+  /* Find a booking by name or reference (14 Dec 2026): a box with its own
+     clear (x) inside it, and a Find button beside it on the agents' one. */
+  .srch{margin:0 0 12px}
+  .srch-row{display:flex;gap:8px;align-items:stretch}
+  .srch-in{position:relative;flex:1 1 auto;min-width:0}
+  .srch-in input{padding-right:40px}
+  .srch-in input::-webkit-search-cancel-button,.srch-in input::-webkit-search-decoration{-webkit-appearance:none;appearance:none}
+  .srch-x{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:30px;height:30px;padding:0;border:0;border-radius:50%;
+    background:none;color:var(--muted);font:inherit;font-size:20px;line-height:30px;text-align:center;cursor:pointer}
+  .srch-x:hover,.srch-x:focus-visible{background:var(--gold-soft);color:var(--ink)}
+  .srch-go{flex:0 0 auto;width:auto;padding:0 18px;font-size:15px}
+  .srch-found{margin:0 0 12px;color:var(--ink);font-size:14px;font-weight:600;overflow-wrap:anywhere}
+  .bk-list .job-agency{font-weight:600;color:var(--ink)}
+  #bookings-title{overflow-wrap:anywhere}
   [hidden]{display:none!important}
 </style>
 </head>
@@ -347,6 +361,16 @@
         <button type="button" class="cta small" data-goto="new">+ New booking for a guest</button></div>
       <div id="web-msg" class="msg" hidden></div>
       <p class="muted" id="web-summary" style="margin:0 0 14px">Loading&hellip;</p>
+      <!-- find a booking by the guest's name or its reference, across every
+           website booking (14 Dec 2026) -->
+      <div class="srch" role="search">
+        <label for="web-q">Search by guest name or booking reference</label>
+        <div class="srch-in">
+          <input id="web-q" type="search" maxlength="60" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="search"
+                 placeholder="e.g. Smith or ST-260115-AB12">
+          <button type="button" class="srch-x" id="web-q-clear" aria-label="Clear the search" title="Clear the search" hidden>&times;</button>
+        </div>
+      </div>
       <div class="row3" style="margin-bottom:12px">
         <div><label for="web-status">Show</label>
           <select id="web-status">
@@ -362,6 +386,7 @@
         <div style="display:flex;align-items:flex-end">
           <button class="cta" id="web-refresh" style="width:100%">Refresh</button></div>
       </div>
+      <p class="srch-found" id="web-found" aria-live="polite" hidden></p>
       <div class="bk-list" id="web-rows"><p class="muted bk-empty">Loading&hellip;</p></div>
       <p class="muted" style="margin:12px 0 0">
         Every booking made on the public website. A request only becomes &ldquo;paid&rdquo; when Stripe tells us so.
@@ -381,6 +406,20 @@
       <div class="pane-head"><h2>Agents</h2>
         <button type="button" class="cta small" id="agents-add">+ Add an agent</button></div>
       <div id="list-msg" class="msg" hidden></div>
+      <!-- find one agent booking across every agent (14 Dec 2026); the
+           results open in the Bookings card further down -->
+      <div class="srch" role="search">
+        <label for="ag-q">Find an agent booking by passenger name or reference</label>
+        <div class="srch-row">
+          <div class="srch-in">
+            <input id="ag-q" type="search" maxlength="60" autocomplete="off" spellcheck="false" autocapitalize="off" enterkeyhint="search"
+                   placeholder="Name, our ref or their ref">
+            <button type="button" class="srch-x" id="ag-q-clear" aria-label="Clear the search" title="Clear the search" hidden>&times;</button>
+          </div>
+          <button type="button" class="cta srch-go" id="ag-q-go">Find</button>
+        </div>
+      </div>
+      <p class="srch-found" id="ag-found" aria-live="polite" hidden><span id="ag-found-text"></span> <button type="button" class="linkbtn" id="ag-found-go" hidden>Show them</button></p>
       <!-- suspended agents are hidden until this is ticked (18 Nov 2026) -->
       <p style="margin:0 0 10px"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;font-weight:400;margin:0"><input type="checkbox" id="ag-show-off" style="width:auto"> Show suspended agents <span class="muted" id="ag-off-n"></span></label></p>
       <!-- a staff login sees commission only for the agents it looks after (18 Nov 2026) -->
@@ -879,6 +918,7 @@
     $("signin").hidden = false;
     $("who").hidden = true;
     staffTab(false);
+    searchReset();
   }
 
   /* ---- office staff logins and the activity log (15 Nov 2026) -----------
@@ -1462,11 +1502,44 @@
     });
   })();
 
+  /* The search box (14 Dec 2026): what is in it, as the server will read it.
+     Under 2 characters is no search - the ordinary list. */
+  function searchText(el){ return String(el.value || "").replace(/\s+/g, " ").trim().slice(0, 60); }
+  function foundLine(n, q, capped, where){
+    var qq = "\u201c" + q + "\u201d";
+    if (!n) return "No bookings found for " + qq + (where ? " in " + where : "") + ".";
+    return (capped ? "Showing the newest " + n + " bookings found for " + qq + " - type more to narrow it down"
+                   : n + (n === 1 ? " booking" : " bookings") + " found for " + qq) + (where ? " in " + where : "") + ".";
+  }
+  /* Every list request gets a number; an answer that is not the latest is
+     dropped, so a slow search cannot land on top of a newer one. */
+  var webSeq = 0, webListErr = "";
   function loadWeb(){
+    clearTimeout($("web-q")._t);
     var st = $("web-status").value, lim = $("web-limit").value;
-    cardEmpty($("web-rows"), "Loading\u2026");
-    api("/admin/web-bookings?limit=" + encodeURIComponent(lim) + (st ? "&status=" + encodeURIComponent(st) : ""))
+    var q = searchText($("web-q")), searching = q.length >= 2, my = ++webSeq;
+    $("web-q-clear").hidden = !$("web-q").value;
+    cardEmpty($("web-rows"), searching ? "Searching\u2026" : "Loading\u2026");
+    /* the found line speaks for this search from now on, not the last one */
+    if (searching) { $("web-found").textContent = "Searching for \u201c" + q + "\u201d\u2026"; $("web-found").hidden = false; }
+    else $("web-found").hidden = true;
+    api("/admin/web-bookings?limit=" + encodeURIComponent(lim) + (st ? "&status=" + encodeURIComponent(st) : "") +
+        (searching ? "&q=" + encodeURIComponent(q) : ""))
       .then(function(d){
+        if (my !== webSeq) return;
+        /* an error the list itself put up goes once the list loads; a message
+           from an action button (Removed, Resent...) stays */
+        if (webListErr && $("web-msg").textContent === webListErr) show($("web-msg"), "");
+        webListErr = "";
+        var found = $("web-found");
+        if (searching) {
+          found.textContent = foundLine((d.bookings || []).length, q, d.search && d.search.capped,
+                                        st ? "\u201c" + $("web-status").selectedOptions[0].textContent + "\u201d" : "");
+          found.hidden = false;
+        } else if (q) {
+          found.textContent = "Type at least 2 letters or numbers to search.";
+          found.hidden = false;
+        } else found.hidden = true;
         var sum = d.summary || {}, parts = [];
         ["requested", "confirmed", "paid", "declined", "cancelled"].forEach(function(k){
           if (sum[k]) parts.push(sum[k].count + " " + webLabel(k).toLowerCase() +
@@ -1479,7 +1552,7 @@
         var tb = $("web-rows"); tb.innerHTML = "";
         var list = d.bookings || [];
         if (!list.length){
-          cardEmpty(tb, "Nothing to show.");
+          cardEmpty(tb, searching ? "No bookings found." : "Nothing to show.");
           return;
         }
         list.forEach(function(b){
@@ -1644,7 +1717,12 @@
           tb.appendChild(tr);
         });
       })
-      .catch(function(err){ show($("web-msg"), err.message); });
+      .catch(function(err){
+        if (my !== webSeq) return;
+        if (searching) { cardEmpty($("web-rows"), "The search did not go through - try again."); $("web-found").hidden = true; }
+        webListErr = err.message;
+        show($("web-msg"), err.message);
+      });
   }
 
   /* These two endpoints went live with no interface at all, so the only way to
@@ -2391,57 +2469,146 @@
       .catch(function(err){ show($("list-msg"), err.message); });
   }
 
+  /* One agent booking as a card, like a job on the dispatch board. The same
+     card for one agent's list and for a search across agents (withAgent adds
+     the agency, as the results span them). */
+  function agentBookingCard(b, withAgent){
+    var stText = b.status !== "confirmed" ? "cancelled" : b.settled == null ? "confirmed" : (b.settled ? "paid" : "in wallet");
+    var kind = b.status !== "confirmed" ? "off" : b.settled ? "paid" : "on";
+    var tr = cardEl("div", "job k-" + kind);
+    tr.setAttribute("data-ref", b.ref || "");
+    var top = cardEl("div", "job-top");
+    top.appendChild(cardEl("span", "job-time", b.date + " " + b.time));
+    top.appendChild(cardEl("span", "st st-" + kind, stText.charAt(0).toUpperCase() + stText.slice(1)));
+    if (b.returnDate) top.appendChild(cardEl("span", "chip", "Return"));
+    if (b.returnDate && (b.returnPickup || b.returnDropoff)) top.appendChild(cardEl("span", "chip", "Different return address"));
+    if (b.hours) top.appendChild(cardEl("span", "chip", (b.hours > 6 ? "Charter · " : "By the hour · ") + b.hours + " h"));
+    /* the tour it belongs to */
+    if (b.tourRef) top.appendChild(cardEl("span", "chip", "Tour: " + (b.tourName || b.tourRef) + " · trip " + b.tourSeq));
+    /* who at the agency made it */
+    top.appendChild(cardEl("span", "job-ref", b.ref + (b.bookedBy ? " · by " + b.bookedBy : "")));
+    tr.appendChild(top);
+    tr.appendChild(cardEl("div", "job-route", b.route));
+    if (b.returnDate) {
+      tr.appendChild(cardEl("div", "job-ret", "↩ Back " + b.returnDate
+        + (b.returnTime ? " " + b.returnTime : "")
+        + (b.returnFlight ? " · flight " + b.returnFlight : "")
+        + ":  " + (b.returnPickup || b.dropoff || "?") + "  →  " + (b.returnDropoff || b.pickup || "?")));
+    }
+    var who = cardEl("div", "job-meta");
+    /* found across agents: whose booking it is */
+    if (withAgent) cardMeta(who, "Agency", (b.agentName || "") + " (" + (b.agentCode || "") + ")", "job-agency");
+    cardMeta(who, "Passenger", (b.passenger || "") + (b.phone ? "  ·  " + b.phone : ""));
+    cardMeta(who, "", b.vehicle); cardMeta(who, "Pax", b.pax); cardMeta(who, "Flight", b.flight);
+    if (b.clientRef) cardMeta(who, "Their ref", b.clientRef);
+    if (who.children.length) tr.appendChild(who);
+    var cash = cardEl("div", "job-meta");
+    cardMeta(cash, "Fare", money(b.total));
+    cardMeta(cash, "Commission", hid(b.commission, money));
+    tr.appendChild(cash);
+    return tr;
+  }
+  /* Both of the lists in the Bookings card are numbered, so an older answer
+     (a slow search, a list asked for before it) cannot land on a newer one. */
+  var bkSeq = 0, bkMode = "", bkWant = "";
   function showBookings(a){
+    clearTimeout($("ag-q")._t);   /* a search still waiting for its pause is not sent over this list */
+    var my = ++bkSeq; bkWant = "agent";
     api("/admin/bookings?code=" + encodeURIComponent(a.code)).then(function(d){
+      if (my !== bkSeq) return;
+      if (bkMode === "search") agFound("", false);   /* the found line was about the search it replaces */
+      bkMode = "agent";
       $("bookings-title").textContent = "Bookings — " + a.name;
       var tb = $("brows");
       if (!d.bookings.length) {
         cardEmpty(tb, "No bookings yet.");
       } else {
         tb.innerHTML = "";
-        d.bookings.forEach(function(b){
-          /* one card per booking, like a job on the dispatch board */
-          var stText = b.status !== "confirmed" ? "cancelled" : b.settled == null ? "confirmed" : (b.settled ? "paid" : "in wallet");
-          var kind = b.status !== "confirmed" ? "off" : b.settled ? "paid" : "on";
-          var tr = cardEl("div", "job k-" + kind);
-          tr.setAttribute("data-ref", b.ref || "");
-          var top = cardEl("div", "job-top");
-          top.appendChild(cardEl("span", "job-time", b.date + " " + b.time));
-          top.appendChild(cardEl("span", "st st-" + kind, stText.charAt(0).toUpperCase() + stText.slice(1)));
-          if (b.returnDate) top.appendChild(cardEl("span", "chip", "Return"));
-          if (b.returnDate && (b.returnPickup || b.returnDropoff)) top.appendChild(cardEl("span", "chip", "Different return address"));
-          if (b.hours) top.appendChild(cardEl("span", "chip", (b.hours > 6 ? "Charter · " : "By the hour · ") + b.hours + " h"));
-          /* the tour it belongs to */
-          if (b.tourRef) top.appendChild(cardEl("span", "chip", "Tour: " + (b.tourName || b.tourRef) + " · trip " + b.tourSeq));
-          /* who at the agency made it */
-          top.appendChild(cardEl("span", "job-ref", b.ref + (b.bookedBy ? " · by " + b.bookedBy : "")));
-          tr.appendChild(top);
-          tr.appendChild(cardEl("div", "job-route", b.route));
-          if (b.returnDate) {
-            tr.appendChild(cardEl("div", "job-ret", "↩ Back " + b.returnDate
-              + (b.returnTime ? " " + b.returnTime : "")
-              + (b.returnFlight ? " · flight " + b.returnFlight : "")
-              + ":  " + (b.returnPickup || b.dropoff || "?") + "  →  " + (b.returnDropoff || b.pickup || "?")));
-          }
-          var who = cardEl("div", "job-meta");
-          cardMeta(who, "Passenger", (b.passenger || "") + (b.phone ? "  ·  " + b.phone : ""));
-          cardMeta(who, "", b.vehicle); cardMeta(who, "Pax", b.pax); cardMeta(who, "Flight", b.flight);
-          if (b.clientRef) cardMeta(who, "Their ref", b.clientRef);
-          if (who.children.length) tr.appendChild(who);
-          var cash = cardEl("div", "job-meta");
-          cardMeta(cash, "Fare", money(b.total));
-          cardMeta(cash, "Commission", hid(b.commission, money));
-          tr.appendChild(cash);
-          tb.appendChild(tr);
-        });
+        d.bookings.forEach(function(b){ tb.appendChild(agentBookingCard(b, false)); });
       }
       $("bookings-card").hidden = false;
       reveal($("bookings-card")); $("bookings-card").scrollIntoView({ behavior: "smooth", block: "start" });
-    }).catch(function(err){ show($("list-msg"), err.message); });
+    }).catch(function(err){ if (my === bkSeq) show($("list-msg"), err.message); });
+  }
+
+  /* Find an agent booking (14 Dec 2026): every agent's bookings, searched on
+     the server by passenger name, our reference or the agency's own. As you
+     type it fills the Bookings card without moving the page; Enter or Find
+     also takes you to it. */
+  function agFound(text, go){
+    $("ag-found-text").textContent = text || "";
+    $("ag-found-go").hidden = !go;
+    $("ag-found").hidden = !text;
+  }
+  function agSearch(jump){
+    clearTimeout($("ag-q")._t);
+    var q = searchText($("ag-q"));
+    $("ag-q-clear").hidden = !$("ag-q").value;
+    if (q.length < 2) {
+      /* back to no search: drop a search still on its way, and take the
+         results away - but leave one agent's list alone */
+      if (bkWant === "search") { ++bkSeq; bkWant = ""; }
+      if (bkMode === "search") { $("bookings-card").hidden = true; bkMode = ""; }
+      agFound(q ? "Type at least 2 letters or numbers to search." : "", false);
+      return;
+    }
+    var my = ++bkSeq; bkWant = "search";
+    agFound("Searching…", false);
+    api("/admin/bookings?q=" + encodeURIComponent(q)).then(function(d){
+      if (my !== bkSeq) return;
+      bkMode = "search";
+      var list = d.bookings || [], tb = $("brows");
+      $("bookings-title").textContent = "Agent bookings found for “" + q + "”";
+      if (!list.length) cardEmpty(tb, "No agent bookings found.");
+      else { tb.innerHTML = ""; list.forEach(function(b){ tb.appendChild(agentBookingCard(b, true)); }); }
+      $("bookings-card").hidden = false;
+      agFound(foundLine(list.length, q, d.search && d.search.capped, ""), list.length > 0);
+      if (jump) { reveal($("bookings-card")); $("bookings-card").scrollIntoView({ behavior: "smooth", block: "start" }); }
+    }).catch(function(err){ if (my === bkSeq) { agFound("", false); show($("list-msg"), err.message); } });
   }
   $("web-refresh").addEventListener("click", loadWeb);
   $("web-status").addEventListener("change", loadWeb);
-  $("close-bookings").addEventListener("click", function(){ $("bookings-card").hidden = true; });
+  $("close-bookings").addEventListener("click", function(){
+    $("bookings-card").hidden = true;
+    /* Close also ends a search: one still waiting for its pause or on its way
+       does not open the card again, and the found line (with its "Show
+       them") goes with the results. A search can be run again from the box. */
+    clearTimeout($("ag-q")._t);
+    if (bkWant === "search") { ++bkSeq; bkWant = ""; }
+    if (bkMode === "search" || $("ag-found-text").textContent === "Searching\u2026") { bkMode = ""; agFound("", false); }
+  });
+  /* the two search boxes: as you type (after a short pause), Enter at once,
+     Escape or the x to clear and go back to the ordinary list */
+  function searchBox(input, clear, run){
+    input.addEventListener("input", function(){
+      clear.hidden = !input.value;
+      clearTimeout(input._t);
+      input._t = setTimeout(function(){ run(false); }, 300);
+    });
+    input.addEventListener("keydown", function(e){
+      if (e.key === "Enter") { e.preventDefault(); run(true); }
+      else if (e.key === "Escape" && input.value) { e.preventDefault(); input.value = ""; run(false); }
+    });
+    clear.addEventListener("click", function(){ input.value = ""; run(false); input.focus(); });
+  }
+  searchBox($("web-q"), $("web-q-clear"), function(){ loadWeb(); });
+  searchBox($("ag-q"), $("ag-q-clear"), agSearch);
+  $("ag-q-go").addEventListener("click", function(){ agSearch(true); });
+  $("ag-found-go").addEventListener("click", function(){
+    if (bkMode === "search") $("bookings-card").hidden = false;
+    reveal($("bookings-card")); $("bookings-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  /* Signing out leaves nothing of this login's searches or Bookings card on
+     the page, so a different login signing in on the same tab never sees
+     what this one saw (commission it may not be allowed to see included). */
+  function searchReset(){
+    ++webSeq; ++bkSeq; bkWant = ""; bkMode = ""; webListErr = "";
+    ["web-q", "ag-q"].forEach(function(id){ clearTimeout($(id)._t); $(id).value = ""; });
+    $("web-q-clear").hidden = true; $("ag-q-clear").hidden = true;
+    $("web-found").textContent = ""; $("web-found").hidden = true;
+    agFound("", false);
+    $("bookings-card").hidden = true; $("brows").innerHTML = ""; $("bookings-title").textContent = "Bookings";
+  }
 
   /* ---- an agency's staff logins ---- */
   var staffAgent = null;
