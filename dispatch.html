@@ -122,6 +122,8 @@
   .assign{display:grid;grid-template-columns:1.3fr 1.3fr .7fr 1.4fr;gap:8px;margin-top:8px;align-items:end}
   @media (max-width:760px){ .assign{grid-template-columns:1fr 1fr} }
   .assign label{font-size:11.5px;color:var(--muted);font-weight:600}
+  .assign .assign-wide{grid-column:span 2;min-width:0}
+  .job-note.sign-note{color:var(--ink);font-weight:600}
   .job-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
   .job-actions .sent{font-size:12.5px;color:var(--ok);font-weight:600}
   .job-actions select{width:auto;padding:6px 8px;font-size:13.5px}
@@ -378,6 +380,8 @@
           <div><label for="a-address">Exact address / hotel</label><input id="a-address" autocomplete="off"></div>
           <div><label for="a-notes">Notes (driver sees them, and so does the guest's confirmation)</label><input id="a-notes" autocomplete="off"></div>
         </div>
+        <div style="margin-bottom:10px"><label for="a-sign">Name on the greet sign (optional)</label>
+          <input id="a-sign" maxlength="50" autocomplete="off" placeholder="Leave blank to show the passenger's name"></div>
         <div style="margin-bottom:10px"><label for="a-stops">Stops on the way (optional - one address per line, up to 3)</label>
           <textarea id="a-stops" rows="2" placeholder="e.g. 12 Example St, Robina"></textarea></div>
         <p style="margin:0 0 14px"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="a-trailer" style="width:auto"> Luggage trailer</label></p>
@@ -948,6 +952,8 @@
     if (j.stops && j.stops.length) c.appendChild(el("p", "job-note", "Stops on the way: " + j.stops.map(function(s, i){ return (i + 1) + ") " + s; }).join("  ")));
     if (j.address) c.appendChild(el("p", "job-note", "Address: " + j.address));
     if (j.notes) c.appendChild(el("p", "job-note", "Guest notes: " + j.notes));
+    /* the driver's greet sign, when the booking or the office gave wording */
+    if (j.signText) c.appendChild(el("p", "job-note sign-note", "Greet sign: " + j.signText + (j.signOverride ? " (office wording)" : "")));
     (j.conflicts || []).forEach(function(x){ c.appendChild(el("div", "conflict", "⚠ " + x)); });
     if (j.status === "declined" && j.driverName) c.appendChild(el("div", "conflict", j.driverName + " turned this job down — choose another driver."));
 
@@ -970,6 +976,12 @@
     pay.value = j.driverPay != null ? j.driverPay : "";
     var note = document.createElement("input"); note.placeholder = "Note for the driver"; note.value = j.officeNote || "";
     field("Driver", dSel); field("Vehicle", vSel); field("Driver pay $", pay); field("Office note", note);
+    /* The greet sign (15 Dec 2026): blank = what the booking asked for, else
+       the guest's name - the placeholder says which. */
+    var signIn = document.createElement("input"); signIn.maxLength = 50; signIn.autocomplete = "off";
+    signIn.placeholder = j.signBooking || j.guest || "Passenger name";
+    signIn.value = j.signOverride ? j.signText || "" : "";
+    field("Greet sign wording (optional)", signIn).parentNode.className = "assign-wide";
     /* Filling the pay from the driver's rule only while it has not been typed
        over - a hand-agreed figure for one job must survive a driver change. */
     var payTouched = j.driverPay != null;
@@ -992,10 +1004,11 @@
     function saveNow(){
       save.disabled = true; msg.textContent = "Saving…";
       return api("/ops/assign", { method: "POST", body: { ref: j.ref, leg: j.leg, driverId: dSel.value ? +dSel.value : null,
-        vehicleId: vSel.value ? +vSel.value : null, driverPay: pay.value, officeNote: note.value } })
+        vehicleId: vSel.value ? +vSel.value : null, driverPay: pay.value, officeNote: note.value, signText: cleanSign(signIn.value) } })
         .then(function(d){
           j.driverId = dSel.value ? +dSel.value : null; j.vehicleId = vSel.value ? +vSel.value : null;
           j.driverPay = pay.value === "" ? null : +pay.value; j.officeNote = note.value; j.status = d.status;
+          var sw = cleanSign(signIn.value); j.signOverride = !!sw; j.signText = sw || j.signBooking || "";
           msg.textContent = "Saved ✓"; return d;
         })
         .catch(function(err){ msg.textContent = err.message; throw err; })
@@ -1021,7 +1034,7 @@
          the save and the link lookup have gone round the network. */
       var w = window.open("about:blank", "_blank");
       saveNow().then(function(){ return getLink(d.id); }).then(function(link){
-        var text = jobSheet(j, d, vehicleById(+vSel.value), pay.value, note.value, link);
+        var text = jobSheet(j, d, vehicleById(+vSel.value), pay.value, note.value, link, cleanSign(signIn.value) || j.signBooking || "");
         var url = "https://wa.me/" + waNumber(d.phone) + "?text=" + encodeURIComponent(text);
         if (w) w.location.href = url; else window.location.href = url;
         return api("/ops/sent", { method: "POST", body: { ref: j.ref, leg: j.leg } });
@@ -1083,7 +1096,7 @@
 
   /* The job sheet as the driver reads it on WhatsApp. No fare - that is
      between us and the guest; their own pay is theirs to see. */
-  function jobSheet(j, d, v, pay, note, link){
+  function jobSheet(j, d, v, pay, note, link, sign){
     var L = [];
     L.push("*Sky Transfers job* — " + j.ref + (j.isReturn ? (j.leg === "ret" ? " (return leg)" : " (outbound leg)") : ""));
     L.push("📅 " + niceDate(j.date) + ", " + j.time);
@@ -1096,11 +1109,15 @@
     }
     if (j.flight) L.push("✈️ Flight: " + j.flight);
     L.push("👤 " + (j.guest || "Guest") + (j.phone ? " · " + j.phone : "") + " · " + j.pax + " pax");
+    /* only wording someone asked for - not the guest's name over again */
+    if (sign && cleanSign(sign).toLowerCase() !== cleanSign(j.guest).toLowerCase()) L.push("🪧 Greet sign: " + sign);
     L.push("🚐 " + (v ? v.label : j.vehicleClass) + (v && v.class && v.class !== j.vehicleClass ? " (booked as " + j.vehicleClass + ")" : ""));
     if (j.childSeats) L.push("🧒 Child seats: " + j.childSeats);
     if (j.trailer) L.push("🧳 Luggage trailer");
     if (j.address) L.push("🏠 Address: " + j.address);
-    if (j.notes) L.push("📝 Guest notes: " + j.notes);
+    /* the sign line is said once, above - not again inside the notes */
+    var gNotes = splitSignLine(j.notes).notes;
+    if (gNotes) L.push("📝 Guest notes: " + gNotes);
     if (note) L.push("📌 Office: " + note);
     /* No account or agency name: which company booked it is the office's
        business, not the driver's (Aman, 21 Oct 2026). */
@@ -1221,7 +1238,9 @@
     A("rflight").value = j && j.rf || ""; A("name").value = j ? j.passenger_name : ""; A("phone").value = j ? j.passenger_phone : "";
     A("pax").value = j ? j.pax : 1; A("seats").value = j ? String(j.child_seats || 0) : "0";
     A("email").value = j && j.passenger_email || "";
-    A("address").value = j && j.address || ""; A("notes").value = j && j.notes || ""; A("trailer").checked = !!(j && j.trailer);
+    A("address").value = j && j.address || ""; A("trailer").checked = !!(j && j.trailer);
+    /* the greet-sign line rides in the notes; it comes back out into its own box */
+    var sn = splitSignLine(j && j.notes || ""); A("notes").value = sn.notes; A("sign").value = sn.sign;
     var st = []; try { st = j && j.stops ? JSON.parse(j.stops) : []; } catch (e) { st = []; }
     A("stops").value = Array.isArray(st) ? st.join("\n") : "";
     A("save").textContent = j ? "Save changes" : "Put it on the board";
@@ -1309,7 +1328,7 @@
       date: A("date").value, time: A("time").value, flight: A("flight").value, hours: A("hours").value,
       returnDate: A("rdate").value, returnTime: A("rtime").value, returnFlight: A("rflight").value,
       name: A("name").value, phone: A("phone").value, email: A("email").value, pax: A("pax").value, childSeats: A("seats").value,
-      address: A("address").value, notes: A("notes").value, trailer: A("trailer").checked, stops: A("stops").value } })
+      address: A("address").value, notes: notesWithSign(), trailer: A("trailer").checked, stops: A("stops").value } })
       .then(function(d){
         var said = (A("ref").value ? "Saved " : "On the board as ") + d.ref + " for " + niceDate(A("date").value) + " — assign a driver below.";
         rememberAccount(A("account").value); var date = A("date").value; accountForm(null); A("paste").value = ""; $("a-fill-msg").textContent = "";
@@ -1320,6 +1339,31 @@
       .catch(function(err){ show($("a-msg"), err.message); })
       .then(function(){ b.disabled = false; });
   });
+  /* ---- the greet sign (15 Dec 2026) ----------------------------------------
+     The words for the driver's sign travel in the job's notes as one line,
+     the same as the website and agent bookings write it:
+         Greet sign: "Mr & Mrs Bennett".
+     No quotes, control characters or line breaks inside; 50 characters. */
+  function cleanSign(v){
+    return String(v == null ? "" : v).replace(/["\u201C\u201D\u201E\u201F\u2033]/g, "")
+      .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, " ")
+      .replace(/\s+/g, " ").trim().slice(0, 50).trim();
+  }
+  /* a pasted "Sign: N/A" / "Name board: none" / "Sign: yes please" answers a
+     question; it is not wording for the sign (same rule as the server's) */
+  function signIsAnswer(v){
+    return /^(?:(?:yes|yeah|yep|yup|no|nope|not|none|nil|n\/a|tba|tbc|tbd)\b|(?:y|n|na|ok|okay|please|thanks|thank you|required|needed|unnecessary|optional|any|whatever)[\s.,!?;:)-]*$)/i.test(v)
+      || !/[A-Za-z0-9\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u1FFF\u2C00-\uD7FF\uF900-\uFDCF\uFE70-\uFEFC\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFDC]/.test(v);
+  }
+  function signLine(v){ var s = cleanSign(v); return s ? 'Greet sign: "' + s + '".' : ""; }
+  function notesWithSign(){ return [signLine(A("sign").value), A("notes").value.trim()].filter(Boolean).join(" "); }
+  /* the line out of saved notes, so an edit neither loses it nor adds a second */
+  function splitSignLine(notes){
+    var s = String(notes || ""), m = /(^|\s)Greet sign: "([^"\r\n]*)"\.?(?=\s|$)/.exec(s);
+    if (!m) return { sign: "", notes: s };
+    var before = s.slice(0, m.index + m[1].length).replace(/\s+$/, ""), after = s.slice(m.index + m[0].length).replace(/^\s+/, "");
+    return { sign: cleanSign(m[2]), notes: before && after ? before + " " + after : before || after };
+  }
   /* Accounts typed before are offered again, from this browser only. */
   function rememberAccount(name){
     if (!name) return;
@@ -1354,6 +1398,7 @@
     ["notes", /^(notes|note|remarks|comments|special requests|instructions)$/],
     ["address", /^(address|hotel|accommodation)$/],
     ["hours", /^(hours|duration)$/],
+    ["sign", /^(greet sign|greeting sign|sign|name board|name on board|name on the board|name on sign|name on the sign)$/],
   ];
   function parseDate(s){
     s = s.trim(); var m;
@@ -1405,6 +1450,8 @@
     put("address", got.address); put("notes", got.notes);
     put("price", got.price ? (String(got.price).replace(/,/g, "").match(/\d+(\.\d+)?/) || [""])[0] : "");
     put("hours", got.hours ? (String(got.hours).match(/\d+/) || [""])[0] : "");
+    var pastedSign = got.sign ? cleanSign(got.sign) : "";
+    put("sign", pastedSign && !signIsAnswer(pastedSign) ? pastedSign : "");
     $("a-fill-msg").textContent = filled.length
       ? "Filled " + filled.length + " field" + (filled.length === 1 ? "" : "s") + " — check them, then save."
       : "Couldn't read any labelled lines (like \"Date: 25/10/2026\"). Fill the form by hand.";

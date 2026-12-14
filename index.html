@@ -1247,6 +1247,9 @@
         <div id="bf-rdo-addr-wrap" hidden><label for="bf-rdo-addr">Return drop-off address (street &amp; number, or hotel name)</label><input id="bf-rdo-addr" autocomplete="off"></div>
       </div>
       <div><label for="bf-ref">Referral code (optional)</label><input id="bf-ref" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30"></div>
+      <!-- Greet sign (15 Dec 2026): the wording rides in the notes as one line,
+           Greet sign: "TEXT". - signLine() below. Blank = the passenger's name. -->
+      <div><label for="bf-sign">Name on the greet sign (optional)</label><input id="bf-sign" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Leave blank to show the passenger's name" aria-describedby="bf-sign-hint"><p class="hint" id="bf-sign-hint" style="margin:5px 0 0">For airport and cruise pick-ups, your chauffeur waits with a sign showing this name.</p></div>
       <div><label for="bf-notes">Notes (optional)</label><textarea id="bf-notes" rows="2" placeholder="Golf bags, prams, oversize items, special requests&hellip;"></textarea></div>
       <button class="cta" type="button" id="pay-btn" hidden style="margin-bottom:10px">Pay securely &amp; confirm now</button>
       <button class="cta" type="submit" id="submit-btn">Request this booking</button>
@@ -2756,7 +2759,21 @@ function luggageLine(){
 /* What the booking carries as its notes: the bag count first, so it survives
    wherever notes are shortened, then whatever the guest typed. */
 function notesWithLuggage(){
-  return [seatLine(), luggageLine(), $("bf-notes").value.trim()].filter(Boolean).join(" ");
+  return [seatLine(), luggageLine(), signLine(), $("bf-notes").value.trim()].filter(Boolean).join(" ");
+}
+/* Greet sign (15 Dec 2026): what the chauffeur's sign should say, when it is
+   not simply the passenger's name. One line in the notes, after the seat and
+   bag lines (so it survives wherever notes are shortened) and before the
+   guest's own words: Greet sign: "TEXT". The text is cleaned here and again
+   by the server - no double quotes, no control characters or line breaks,
+   single spaces, at most 50 characters. Blank = no line at all. */
+function signText(v){
+  return String(v == null ? "" : v).replace(/"/g, "").replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ").trim().slice(0, 50).trim();
+}
+function signLine(){
+  var el = $("bf-sign"), t = signText(el ? el.value : "");
+  return t ? 'Greet sign: "' + t + '".' : "";
 }
 
 /* Child seat details (12 Nov 2026). The booking used to say only how many

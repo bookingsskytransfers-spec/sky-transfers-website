@@ -460,6 +460,12 @@
         <div><label for="trailer">Luggage trailer <span class="muted">+$30</span><span class="muted" id="trailer-hint" hidden> · Luxury Minivan and Sprinters only</span></label>
           <select id="trailer"><option value="false">No</option><option value="true">Yes</option></select></div>
       </div>
+      <!-- Greet sign (15 Dec 2026): rides in the notes as Greet sign: "TEXT". -->
+      <div class="field">
+        <label for="greet-sign">Name on the greet sign <span class="muted">(optional)</span></label>
+        <input id="greet-sign" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Leave blank to show the passenger's name" aria-describedby="greet-sign-hint">
+        <p class="hint" id="greet-sign-hint">What your guest's chauffeur shows on the meet-and-greet sign at the airport or terminal.</p>
+      </div>
       <div class="field">
         <label for="notes">Notes</label>
         <textarea id="notes" rows="2" placeholder="optional"></textarea>
@@ -1484,7 +1490,8 @@
     $("pname").value = b.passenger; $("pphone").value = b.phone || "";
     $("pemail").value = b.email || ""; $("cref").value = b.clientRef || "";
     $("pax").value = b.pax || 1; $("flight").value = b.flight || "";
-    $("addr").value = b.address || ""; $("notes").value = b.notes || "";
+    $("addr").value = b.address || "";
+    var sp = signSplit(b.notes || ""); $("notes").value = sp.rest; $("greet-sign").value = sp.sign;
     $("seats").value = String(b.childSeats || 0);
     $("trailer").value = b.trailer ? "true" : "false";
     state.trailerKeptFor = b.trailer ? b.vehicle : null;
@@ -1498,7 +1505,7 @@
     $("form-title").textContent = "New booking";
     $("edit-banner").hidden = true;
     $("cancel-edit-wrap").hidden = true;
-    ["pname","pphone","pemail","cref","flight","addr","notes","pu","dro","date","time","rdate","rtime","rflight","rpu","rdro","raddr"].forEach(function(id){ $(id).value = ""; });
+    ["pname","pphone","pemail","cref","flight","addr","notes","greet-sign","pu","dro","date","time","rdate","rtime","rflight","rpu","rdro","raddr"].forEach(function(id){ $(id).value = ""; });
     $("addr").dataset.autofill = "";
     $("pax").value = 2; $("seats").value = "0"; $("trailer").value = "false"; $("hours").value = "3";
     state.pu = state.dro = state.puEnd = state.droEnd = null;
@@ -1927,6 +1934,33 @@
     if (state.trip !== "hourly" && pendingStop()) return "Choose stop " + pendingStop() + " from the list, or remove it.";
     return "";
   }
+  /* Greet sign (15 Dec 2026): what the chauffeur's sign says, when it is not
+     simply the passenger's name. It rides in the notes as one line,
+     Greet sign: "TEXT". (the website's format), after any child seat and
+     luggage lines and before the rest. Cleaned here and again by the server:
+     no double quotes, control characters or line breaks, single spaces, at
+     most 50 characters. A change takes the line out of the notes into its own
+     box and puts it back in the same place, so it never doubles up. */
+  function signText(v){
+    return String(v == null ? "" : v).replace(/"/g, "").replace(/[\u0000-\u001F\u007F]/g, " ")
+      .replace(/\s+/g, " ").trim().slice(0, 50).trim();
+  }
+  var SIGN_LINE = /(^|\s)Greet sign: "([^"]*)"\.(?=\s|$)/;
+  function signSplit(notes){
+    var s = String(notes == null ? "" : notes), sign = null, m;
+    while ((m = SIGN_LINE.exec(s))) {
+      if (sign === null) sign = m[2];
+      var a = s.slice(0, m.index).replace(/\s+$/, ""), z = s.slice(m.index + m[0].length).replace(/^\s+/, "");
+      s = a + (a && z ? " " : "") + z;
+    }
+    return { sign: sign === null ? "" : signText(sign), rest: s };
+  }
+  function signJoin(rest, sign){
+    var t = signText(sign), r = String(rest == null ? "" : rest).trim();
+    if (!t) return r;
+    var head = (/^(?:Child seats?: [^.\n]*\.\s*)?(?:Luggage: [^.\n]*\.\s*)?/.exec(r) || [""])[0];
+    return [head.trim(), 'Greet sign: "' + t + '".', r.slice(head.length).trim()].filter(Boolean).join(" ");
+  }
   function bookingPayload(){
     var t = tripBody();
     var p = {
@@ -1937,7 +1971,7 @@
       name: $("pname").value.trim(), phone: $("pphone").value.trim(), email: $("pemail").value.trim(),
       clientRef: $("cref").value.trim(),
       pax: $("pax").value, flight: $("flight").value.trim(), address: $("addr").value.trim(),
-      childSeats: $("seats").value, trailer: $("trailer").value, notes: $("notes").value.trim()
+      childSeats: $("seats").value, trailer: $("trailer").value, notes: signJoin($("notes").value.trim(), $("greet-sign").value)
     };
     /* a return from a different address (its ends ride in t.ends) */
     if (t.returnPickup != null) { p.returnPickup = t.returnPickup; p.returnDropoff = t.returnDropoff; p.returnAddress = t.returnAddress; }
