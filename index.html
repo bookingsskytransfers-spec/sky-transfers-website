@@ -2768,12 +2768,20 @@ function notesWithLuggage(){
    by the server - no double quotes, no control characters or line breaks,
    single spaces, at most 50 characters. Blank = no line at all. */
 function signText(v){
-  return String(v == null ? "" : v).replace(/"/g, "").replace(/[\u0000-\u001F\u007F]/g, " ")
+  return String(v == null ? "" : v).replace(/["\u201C\u201D\u201E\u201F\u2033]/g, "")
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, " ")
     .replace(/\s+/g, " ").trim().slice(0, 50).trim();
+}
+/* "N/A", "none", "no", "-" typed in the box answer a question; they are not
+   words for the sign, so the sign shows the passenger's name (same rule as
+   the server's) */
+function signBoxIsAnswer(v){
+  return /^[\s.,!?;:()-]*(?:(?:n\/a|yes|yeah|yep|yup|nope|none|nil|not|no|tba|tbc|tbd|okay|ok|please|thanks|thank|you|thx|required|needed|need|unnecessary|optional|any|whatever|sign|na|n|y)(?![A-Za-z0-9])[\s.,!?;:()-]*)+$/i.test(v)
+    || !/[A-Za-z0-9\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u1FFF\u2C00-\uD7FF\uF900-\uFDCF\uFE70-\uFEFC\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFDC]/.test(v);
 }
 function signLine(){
   var el = $("bf-sign"), t = signText(el ? el.value : "");
-  return t ? 'Greet sign: "' + t + '".' : "";
+  return t && !signBoxIsAnswer(t) ? 'Greet sign: "' + t + '".' : "";
 }
 
 /* Child seat details (12 Nov 2026). The booking used to say only how many
