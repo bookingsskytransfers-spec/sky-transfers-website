@@ -1004,11 +1004,11 @@
     function saveNow(){
       save.disabled = true; msg.textContent = "Saving…";
       return api("/ops/assign", { method: "POST", body: { ref: j.ref, leg: j.leg, driverId: dSel.value ? +dSel.value : null,
-        vehicleId: vSel.value ? +vSel.value : null, driverPay: pay.value, officeNote: note.value, signText: cleanSign(signIn.value) } })
+        vehicleId: vSel.value ? +vSel.value : null, driverPay: pay.value, officeNote: note.value, signText: signWord(signIn.value) } })
         .then(function(d){
           j.driverId = dSel.value ? +dSel.value : null; j.vehicleId = vSel.value ? +vSel.value : null;
           j.driverPay = pay.value === "" ? null : +pay.value; j.officeNote = note.value; j.status = d.status;
-          var sw = cleanSign(signIn.value); j.signOverride = !!sw; j.signText = sw || j.signBooking || "";
+          var sw = signWord(signIn.value); if (!sw) signIn.value = ""; j.signOverride = !!sw; j.signText = sw || j.signBooking || "";
           msg.textContent = "Saved ✓"; return d;
         })
         .catch(function(err){ msg.textContent = err.message; throw err; })
@@ -1034,7 +1034,7 @@
          the save and the link lookup have gone round the network. */
       var w = window.open("about:blank", "_blank");
       saveNow().then(function(){ return getLink(d.id); }).then(function(link){
-        var text = jobSheet(j, d, vehicleById(+vSel.value), pay.value, note.value, link, cleanSign(signIn.value) || j.signBooking || "");
+        var text = jobSheet(j, d, vehicleById(+vSel.value), pay.value, note.value, link, signWord(signIn.value) || j.signBooking || "");
         var url = "https://wa.me/" + waNumber(d.phone) + "?text=" + encodeURIComponent(text);
         if (w) w.location.href = url; else window.location.href = url;
         return api("/ops/sent", { method: "POST", body: { ref: j.ref, leg: j.leg } });
@@ -1355,7 +1355,15 @@
     return /^(?:(?:yes|yeah|yep|yup|no|nope|not|none|nil|n\/a|tba|tbc|tbd)\b|(?:y|n|na|ok|okay|please|thanks|thank you|required|needed|unnecessary|optional|any|whatever)[\s.,!?;:)-]*$)/i.test(v)
       || !/[A-Za-z0-9\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u1FFF\u2C00-\uD7FF\uF900-\uFDCF\uFE70-\uFEFC\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFDC]/.test(v);
   }
-  function signLine(v){ var s = cleanSign(v); return s ? 'Greet sign: "' + s + '".' : ""; }
+  /* the words for the sign, or "" for none - an answer like "N/A" typed in a
+     sign box is none too, so the sign shows the passenger's name */
+  /* a sign box is read strictly: only a WHOLE answer is none ("Nil Patel" stays) */
+  function signBoxIsAnswer(v){
+    return /^[\s.,!?;:()-]*(?:(?:n\/a|yes|yeah|yep|yup|nope|none|nil|not|no|tba|tbc|tbd|okay|ok|please|thanks|thank|you|thx|required|needed|need|unnecessary|optional|any|whatever|sign|na|n|y)(?![A-Za-z0-9])[\s.,!?;:()-]*)+$/i.test(v)
+      || !/[A-Za-z0-9\u00AA\u00B5\u00BA\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u02FF\u0370-\u1FFF\u2C00-\uD7FF\uF900-\uFDCF\uFE70-\uFEFC\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFDC]/.test(v);
+  }
+  function signWord(v){ var s = cleanSign(v); return s && !signBoxIsAnswer(s) ? s : ""; }
+  function signLine(v){ var s = signWord(v); return s ? 'Greet sign: "' + s + '".' : ""; }
   function notesWithSign(){ return [signLine(A("sign").value), A("notes").value.trim()].filter(Boolean).join(" "); }
   /* the line out of saved notes, so an edit neither loses it nor adds a second */
   function splitSignLine(notes){
