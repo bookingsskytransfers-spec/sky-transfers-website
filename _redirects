@@ -43,8 +43,8 @@
 /services/airport-transfers-south-brisbane/   /brisbane-airport-transfers.html      301
 /services/airport-transfers-gold-coast/       /gold-coast-airport-transfers.html      301
 /services/airport-transfers-in-brisbane-and-gold-coast/  /brisbane-airport-to-gold-coast.html  301
-/services/airport-transfers-broadbeach/       /broadbeach-airport-transfers.html      301
-/services/airport-transfers-main-beach/       /main-beach-airport-transfers.html      301
+/services/airport-transfers-broadbeach/       /airport-transfers/broadbeach.html      301
+/services/airport-transfers-main-beach/       /airport-transfers/main-beach.html      301
 /services/airport-transfers-hope-island/      /gold-coast-airport-transfers.html      301
 /services/airport-transfers-surfers-paradise/ /gold-coast-airport-to-surfers-paradise.html      301
 /services/airport-transfers-hamilton/         /brisbane-airport-transfers.html      301
@@ -306,3 +306,34 @@
 # assistant has cited. Run the list against the live site for 404s now and then -
 # a dead URL with citations is worth more than a dead URL with impressions, because
 # the assistant is actively recommending it to someone who asked.
+
+# 17 Dec 2026 - duplicate suburb pages, stage 1. NOT LIVE UNTIL ENTERED IN THE
+# RENDER DASHBOARD (Redirect/Rewrite Rules), like everything else in this file.
+# Four hand-written guides duplicated the generated suburb pages and are retired
+# into them (their useful copy moved to data/suburb-extra.json):
+#   /broadbeach-airport-transfers.html     -> /airport-transfers/broadbeach.html
+#   /main-beach-airport-transfers.html     -> /airport-transfers/main-beach.html
+#   /burleigh-heads-airport-transfers.html -> /airport-transfers/burleigh-heads.html
+#   /coolangatta-airport-transfers.html    -> /airport-transfers/coolangatta.html
+# Render serves the extensionless form too (/broadbeach-airport-transfers returned
+# 200), so each needs two rules or the short form becomes a 404. The extensionless
+# rule also catches the trailing slash. Render never applies a rule where a file
+# exists, so these can be entered BEFORE the release: they start working when the
+# deploy removes the files. If an old URL still returns 200 after the release, run
+# "Clear build cache & deploy".
+/broadbeach-airport-transfers.html       /airport-transfers/broadbeach.html       301
+/broadbeach-airport-transfers            /airport-transfers/broadbeach.html       301
+/main-beach-airport-transfers.html       /airport-transfers/main-beach.html       301
+/main-beach-airport-transfers            /airport-transfers/main-beach.html       301
+/burleigh-heads-airport-transfers.html   /airport-transfers/burleigh-heads.html   301
+/burleigh-heads-airport-transfers        /airport-transfers/burleigh-heads.html   301
+/coolangatta-airport-transfers.html      /airport-transfers/coolangatta.html      301
+/coolangatta-airport-transfers           /airport-transfers/coolangatta.html      301
+# The two old WordPress rules above, /services/airport-transfers-broadbeach/ and
+# /services/airport-transfers-main-beach/, were repointed in this file from the
+# retired guides to the generated pages, so they do not become a two-hop chain.
+# In the dashboard, EDIT those two rules IN PLACE (keep their priorities, 96 and
+# 97): they only work because they sit ahead of the /services/* -> /prices.html
+# wildcard, and a deleted-and-recreated rule lands at the end, behind it. Then
+# check both the slash and no-slash forms return one 301 to the generated page.
+# Brisbane CBD (/brisbane-cbd-airport-transfers.html) is stage 2 and unchanged.

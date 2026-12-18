@@ -158,8 +158,8 @@ online:
 
 Every Gold Coast suburb from Coolangatta to Ormeau and the hinterland. All Brisbane
 metropolitan suburbs including the CBD, plus Redlands, Logan and Ipswich. Published
-fares also cover Tweed Heads, Kingscliff, Byron Bay, the Sunshine Coast, Toowoomba,
-Caboolture and Bribie Island.
+fares also cover Byron Bay, the Sunshine Coast, Toowoomba, Caboolture and Bribie Island.
+Tweed Heads and Kingscliff are quoted on request.
 
 Brisbane suburbs are priced to **both** airports, not just Brisbane Airport: a
 Brisbane pick-up to Gold Coast Airport is a fixed published fare from AUD 225.
@@ -314,10 +314,10 @@ carried free of charge where they fit.
 - Brisbane Airport transfers: https://www.skytransfers.com.au/brisbane-airport-transfers.html
 - Brisbane Airport to the Gold Coast: https://www.skytransfers.com.au/brisbane-airport-to-gold-coast.html
 - Gold Coast Airport to Surfers Paradise: https://www.skytransfers.com.au/gold-coast-airport-to-surfers-paradise.html
-- Broadbeach airport transfers: https://www.skytransfers.com.au/broadbeach-airport-transfers.html
-- Main Beach airport transfers: https://www.skytransfers.com.au/main-beach-airport-transfers.html
-- Burleigh Heads airport transfers: https://www.skytransfers.com.au/burleigh-heads-airport-transfers.html
-- Coolangatta airport transfers: https://www.skytransfers.com.au/coolangatta-airport-transfers.html
+- Broadbeach airport transfers: https://www.skytransfers.com.au/airport-transfers/broadbeach.html
+- Main Beach airport transfers: https://www.skytransfers.com.au/airport-transfers/main-beach.html
+- Burleigh Heads airport transfers: https://www.skytransfers.com.au/airport-transfers/burleigh-heads.html
+- Coolangatta airport transfers: https://www.skytransfers.com.au/airport-transfers/coolangatta.html
 - Brisbane CBD airport transfers: https://www.skytransfers.com.au/brisbane-cbd-airport-transfers.html
 - Point-to-point and hourly hire: https://www.skytransfers.com.au/point-to-point-transfers.html
 - Theme park transfers: https://www.skytransfers.com.au/theme-park-transfers.html
