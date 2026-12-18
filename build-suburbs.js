@@ -120,6 +120,24 @@ let FACTS = {};
 try { FACTS = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'suburb-facts.json'), 'utf8')); }
 catch (e) { console.warn('build-suburbs: no data/suburb-facts.json, pages will omit drive times'); }
 
+/* Per-suburb copy (17 Dec 2026, duplicate suburb pages, stage 1). The four
+   hand-written guides (Broadbeach, Main Beach, Burleigh Heads, Coolangatta)
+   were retired in favour of the generated pages; what was useful in them lives
+   in data/suburb-extra.json, keyed by suburb name:
+     { intro?, sections?: [{h2, html}], faqs?: [[q, a]], title?, desc?, lastmod? }
+   Sections print after the fare notes, FAQs join the zone FAQs (visible list
+   and FAQPage JSON-LD alike), lastmod goes in the sitemap for that page only.
+   No price is typed in that file: every figure is a token filled from the
+   place's own fares at build time (see resolveCopy below), so the copy cannot
+   drift from the rate tables. A missing file only warns; a broken one, an
+   unknown token, place or vehicle stops the build. */
+let SUBURB_COPY = {};
+try { SUBURB_COPY = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'suburb-extra.json'), 'utf8')); }
+catch (e) {
+  if (e.code !== 'ENOENT') throw new Error('build-suburbs: data/suburb-extra.json is not valid JSON: ' + e.message);
+  console.warn('build-suburbs: no data/suburb-extra.json, pages will carry no per-suburb copy');
+}
+
 // ---------------------------------------------------------------------------
 // route notes per fare zone. Written once, shared by the suburbs in the band,
 // and kept to things that are true of the whole band: which roads, which
@@ -131,8 +149,8 @@ const Z = {
     notes: ['{S} sits in the southern beach strip that Gold Coast Airport belongs to \u2014 the terminal is at Bilinga, so this is the shortest run we do to OOL, often under ten minutes kerb to kerb. Brisbane Airport is the long way: north on the Gold Coast Highway or the M1, then the Gateway Motorway to BNE, with the Gateway toll already inside the fare.',
             'Because the airport is so close, the pick-up time we recommend for a departure is set by check-in cut-off rather than by the drive. For international flights from OOL we still suggest leaving a full margin: the terminal is small and queues move in surges when two flights board together.'],
     faq: [['How early should I be collected in {S} for a flight from Gold Coast Airport?', 'The drive is short \u2014 {OOL_MIN} \u2014 so we work back from your airline\u2019s check-in cut-off and add a margin, and confirm the time with you when we confirm the booking.'],
-          ['Is Brisbane Airport realistic from {S}?', 'Yes, {BNE_KM} and {BNE_MIN} in normal traffic via the M1 and the Gateway. The fare is fixed and includes the Gateway toll, so it is often cheaper than two people on the Airtrain plus a rideshare at the far end.'],
-          ['Do you cross into New South Wales?', 'The airport straddles the state border at Coolangatta, so the terminal itself is fine. Tweed Heads and further south are quoted on request.']] },
+          ['Is Brisbane Airport realistic from {S}?', 'Yes, {BNE_KM} and {BNE_MIN} in normal traffic via the M1 and the Gateway. The fare is fixed and includes the Gateway toll.'],
+          ['Do you cross into New South Wales?', 'The airport straddles the state border at Coolangatta, so the terminal itself is fine. Tweed Heads and Kingscliff are quoted on request; the Byron Bay district is a published fare from both airports.']] },
   S2: { region: 'Gold Coast', label: 'Palm Beach and the Tallebudgera valleys',
     notes: ['From {S} the airport run is a short hop south on the Gold Coast Highway or the M1 to Bilinga. The valley suburbs add a few minutes on the way out to the motorway, which is the only part of this trip that ever varies.',
             'Brisbane Airport is the M1 north and then the Gateway Motorway; allow for weekday peak between Coomera and the Logan Motorway. The Gateway toll is inside the published fare.'],
@@ -140,7 +158,7 @@ const Z = {
           ['And to Brisbane Airport?', '{BNE_KM}, about {BNE_MIN} outside peak. The fare includes the Gateway toll and GST; nothing is added at the end.'],
           ['Can the chauffeur find a rural address in the valley?', 'Yes. Type the street address when you book \u2014 the form resolves it to the suburb for pricing and keeps the exact address for the driver.']] },
   S3: { region: 'Gold Coast', label: 'Burleigh and Varsity Lakes',
-    notes: ['{S} is on the run of suburbs between Burleigh Heads and the airport. To OOL it is a straightforward drive south on the Gold Coast Highway or the M1, exiting at Tugun; to Brisbane Airport it is the M1 the whole way north, then the Gateway Motorway, toll included in the fare.',
+    notes: ['{S} is in the band that runs from Miami and Burleigh Heads on the coast to Varsity Lakes and Reedy Creek inland. To OOL it is a straightforward drive south on the Gold Coast Highway or the M1, exiting at Tugun; to Brisbane Airport it is the M1 the whole way north, then the Gateway Motorway, toll included in the fare.',
             'This band is popular with holiday lets and with people working from the Varsity Lakes and Robina business parks, so a large share of the work is early departures and late arrivals. There is no after-hours loading at either end of the day.'],
     faq: [['{S} to Gold Coast Airport \u2014 how long?', 'About {OOL_MIN} for {OOL_KM} in normal conditions.'],
           ['{S} to Brisbane Airport \u2014 how long?', 'About {BNE_MIN} for {BNE_KM}; the Gateway toll is included in the fixed fare.'],
@@ -152,7 +170,7 @@ const Z = {
           ['How far is {S} from Brisbane Airport?', '{BNE_KM}, usually {BNE_MIN} outside peak. The fixed fare includes the Gateway toll.'],
           ['Which airport is cheaper from {S}?', 'Gold Coast Airport, by a wide margin \u2014 see the two columns above. If your flight options are similar, OOL saves both money and an hour on the road.']] },
   C2: { region: 'Gold Coast', label: 'Surfers Paradise, Main Beach and Nerang',
-    notes: ['{S} is in the band that includes Surfers Paradise and Main Beach on the coast and Nerang, Carrara and Ashmore inland. Gold Coast Airport is roughly half an hour south; Brisbane Airport is north on the M1 and then the Gateway Motorway, toll included.',
+    notes: ['{S} is in the band that includes Surfers Paradise and Main Beach on the coast and Nerang, Carrara and Ashmore inland. Gold Coast Airport is south on the M1 or the Gold Coast Highway; Brisbane Airport is north on the M1 and then the Gateway Motorway, toll included.',
             'Surfers Paradise hotel pick-ups are the most common job we do. Give us the hotel name and your flight number: the driver meets you at the right entrance, and on the way back we track the flight so a delay does not cost you anything.'],
     faq: [['{S} to Gold Coast Airport?', '{OOL_KM}, typically {OOL_MIN}.'],
           ['{S} to Brisbane Airport?', '{BNE_KM}, typically {BNE_MIN} outside peak, Gateway toll included.'],
@@ -434,6 +452,94 @@ for (const p of places) {
 }
 for (const n of TRIAL) if (!places.some(p => p.name === n)) throw new Error('build-suburbs: trial suburb is not a priced suburb: ' + n);
 
+/* ---- fare tokens for data/suburb-extra.json ------------------------------
+     {fare:<place>:<vehicle>:<route>}          that fare, e.g. {fare:Broadbeach:Sprinter 14:ool} -> $275
+     {diff:<place>:<vehicle>:<route>-<route>}  first fare minus second, must be > 0,
+                                               e.g. {diff:Burleigh Heads:Sedan:bne-ool} -> $160
+     {perHead:<place>:<vehicle>:<route>:<n>}   fare / n people, n no more than the
+                                               vehicle seats, rounded to whole dollars, e.g. {perHead:Broadbeach:Sprinter 14:ool:14} -> $20 (write "about" before it)
+     {extra:<name>}                            a published extra: child-seat, trailer, cruise
+   <place> is a priced place name, <vehicle> a VEH_T name (Sedan ... First Class
+   Sedan), <route> ool, bne or cruise. Anything else in braces, an unknown
+   place, vehicle or route, a fare the place does not have, or a $ figure typed
+   in directly, stops the build. */
+const PUBLISHED_EXTRAS = { 'child-seat': 15, 'trailer': 30, 'cruise': CRUISE_EXTRA };   // as printed in the fare notes
+const COPY_KEYS = ['intro', 'sections', 'faqs', 'title', 'desc', 'lastmod'];
+function copyTokens(text, where) {
+  const bad = (msg) => { throw new Error('build-suburbs: data/suburb-extra.json, ' + where + ': ' + msg); };
+  if (typeof text !== 'string') bad('expected a string');
+  if (/\$\s*\d/.test(text)) bad('a price is typed in; use a {fare:...} token instead');
+  const vehicle = (name) => { const i = VEH_T.findIndex(v => v[0] === name); if (i === -1) bad('unknown vehicle "' + name + '"'); return i; };
+  const fareOf = (place, veh, route) => {
+    const p = places.find(q => q.name === place); if (!p) bad('unknown place "' + place + '"');
+    if (!['ool', 'bne', 'cruise'].includes(route)) bad('unknown route "' + route + '"');
+    const i = vehicle(veh);
+    if (!p.fares[route] || p.fares[route][i] == null) bad(place + ' has no ' + route + ' fare for ' + veh);
+    return p.fares[route][i];
+  };
+  const out = text.replace(/\{(fare|diff|perHead|extra):([^{}]*)\}/g, (m, kind, args) => {
+    const a = args.split(':');
+    if (kind === 'fare') { if (a.length !== 3) bad('expected {fare:place:vehicle:route} in ' + m); return money(fareOf(a[0], a[1], a[2])); }
+    if (kind === 'diff') {
+      const r = (a[2] || '').split('-');
+      if (a.length !== 3 || r.length !== 2) bad('expected {diff:place:vehicle:route-route} in ' + m);
+      const d = fareOf(a[0], a[1], r[0]) - fareOf(a[0], a[1], r[1]);
+      if (d <= 0) bad(m + ' is not positive (' + d + ')');
+      return money(d);
+    }
+    if (kind === 'perHead') {
+      if (a.length !== 4) bad('expected {perHead:place:vehicle:route:n} in ' + m);
+      const n = Number(a[3]), seats = Number((VEH_T[vehicle(a[1])][1].match(/(\d+) passengers/) || [])[1]);
+      if (!Number.isInteger(n) || n < 1 || !(n <= seats)) bad(m + ': ' + a[3] + ' people do not fit a ' + a[1]);
+      return money(Math.round(fareOf(a[0], a[1], a[2]) / n));
+    }
+    if (a.length !== 1 || !(a[0] in PUBLISHED_EXTRAS)) bad('unknown extra in ' + m);
+    return money(PUBLISHED_EXTRAS[a[0]]);
+  });
+  const left = out.match(/\{[^{}]*\}/);
+  if (left) bad('unknown token ' + left[0]);
+  if (/\b(taxis?|cabs?)\b/i.test(out)) bad('says taxi or cab');
+  return out;
+}
+/* Resolve one suburb's copy once, up front, so a mistake fails the build before
+   anything is written. Links into /airport-transfers/ must be real pages and a
+   page may not link to itself. FAQ text goes into the FAQPage JSON-LD, which
+   only decodes &amp; and &#39; - so no other entity is allowed there. */
+function resolveCopy(name, c) {
+  const p = places.find(q => q.name === name);
+  if (!p) throw new Error('build-suburbs: data/suburb-extra.json names "' + name + '", which is not a priced place');
+  for (const k of Object.keys(c)) if (!COPY_KEYS.includes(k)) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': unknown key "' + k + '"');
+  const t = (s, where) => copyTokens(s, name + ' ' + where);
+  const out = {
+    intro: c.intro != null ? t(c.intro, 'intro') : '',
+    sections: (c.sections || []).map((s, i) => {
+      if (!s || typeof s.h2 !== 'string' || typeof s.html !== 'string') throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': section ' + i + ' needs h2 and html');
+      return { h2: t(s.h2, 'section ' + i + ' h2'), html: t(s.html, 'section ' + i) };
+    }),
+    faqs: (c.faqs || []).map((qa, i) => {
+      if (!Array.isArray(qa) || qa.length !== 2) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': faq ' + i + ' must be [question, answer]');
+      const [q, a] = [t(qa[0], 'faq ' + i + ' question'), t(qa[1], 'faq ' + i + ' answer')];
+      const ent = (q + ' ' + a).match(/&(?!amp;|#39;)[a-z0-9#]+;/i);
+      if (ent) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': faq ' + i + ' uses ' + ent[0] + ' - type the character itself');
+      return [q, a];
+    }),
+    title: c.title != null ? t(c.title, 'title') : '',
+    desc: c.desc != null ? t(c.desc, 'desc') : '',
+    lastmod: c.lastmod || '',
+  };
+  if (out.title && out.title.length > 60) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': title is over 60 characters');
+  if (out.lastmod && !/^\d{4}-\d{2}-\d{2}$/.test(out.lastmod)) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': lastmod must be YYYY-MM-DD');
+  const all = [out.intro].concat(out.sections.map(s => s.html), out.faqs.map(x => x[1])).join(' ');
+  for (const m of all.matchAll(/href="([^"]*)"/g)) {
+    const h = m[1].replace(/^https?:\/\/(?:www\.)?skytransfers\.com\.au/i, '');
+    if (h === p.url) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': links to its own page');
+    if (h.startsWith('/' + DIR + '/') && h !== '/' + DIR + '/' && !places.some(q => q.url === h)) throw new Error('build-suburbs: data/suburb-extra.json, ' + name + ': no such page ' + h);
+  }
+  return out;
+}
+for (const p of places) p.copy = SUBURB_COPY[p.name] ? resolveCopy(p.name, SUBURB_COPY[p.name]) : null;
+for (const name of Object.keys(SUBURB_COPY)) if (!places.some(q => q.name === name)) resolveCopy(name, SUBURB_COPY[name]);   // throws: not a priced place
+
 function fill(text, p) {
   const f = p.facts;
   const d = (k, what) => (f[k] && f[k][what]) ? f[k][what] : null;
@@ -691,12 +797,12 @@ const NEAR_ATTRACTIONS = {
   'lone-pine-koala-sanctuary-transfers': ['Indooroopilly', 'Kenmore', 'Chapel Hill', 'Jindalee', 'Sherwood', 'Graceville', 'Corinda', 'Taringa', 'Toowong', 'St Lucia', 'Mount Ommaney', 'South Brisbane', 'Fortitude Valley', 'Spring Hill', 'West End', 'Milton', 'Auchenflower'],
   'australia-zoo-transfers': ['Caloundra', 'Golden Beach', 'Pelican Waters', 'Currimundi', 'Wurtulla', 'Mooloolaba', 'Alexandra Headland', 'Maroochydore', 'Mountain Creek', 'Buderim', 'Sippy Downs', 'Caboolture', 'Morayfield', 'Burpengary', 'Narangba', 'Noosa Heads', 'Noosaville', 'Coolum Beach', 'Brisbane CBD', 'South Brisbane'],
 };
-/* Each private day tour names the suburb pages it is shown on (near, in data/tours.js). */
+/* "More for X" links on a suburb page. (Private day tours are not listed here:
+   each tour names the suburb pages it is shown on - near, in data/tours.js.)
+   17 Dec 2026: the Broadbeach, Main Beach, Burleigh Heads and Coolangatta guide
+   links are gone - those guides were retired into these pages (data/suburb-extra.json). */
 const SUBURB_EXTRA = {
-  'Broadbeach': [['/broadbeach-airport-transfers.html', 'Broadbeach airport transfer guide'], ['/gold-coast-convention-centre-transfers.html', 'Gold Coast Convention Centre transfers']],
-  'Main Beach': [['/main-beach-airport-transfers.html', 'Main Beach airport transfer guide']],
-  'Burleigh Heads': [['/burleigh-heads-airport-transfers.html', 'Burleigh Heads airport transfer guide']],
-  'Coolangatta': [['/coolangatta-airport-transfers.html', 'Coolangatta airport transfer guide']],
+  'Broadbeach': [['/gold-coast-convention-centre-transfers.html', 'Gold Coast Convention Centre transfers']],
   'Surfers Paradise': [
     ['/gold-coast-airport-to-surfers-paradise.html', 'Gold Coast Airport to Surfers Paradise guide'],
     ['/theme-park-transfers.html', 'Gold Coast theme park transfers'],
@@ -855,7 +961,19 @@ ${showT((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${es
   const hub = hubFor(p);
   const extra = SUBURB_EXTRA[p.name] || [];
 
-  const faqs = z.faq.map(([q, a]) => [fill(q, p), fill(a, p)]);
+  /* Per-suburb copy (data/suburb-extra.json, resolved in resolveCopy). Its
+     FAQs join the zone FAQs, so the visible list and the FAQPage JSON-LD stay
+     the same list; a question asked twice stops the build. */
+  const copy = p.copy || { intro: '', sections: [], faqs: [], title: '', desc: '' };
+  if (copy.title) title = copy.title;
+  if (copy.desc) desc = copy.desc;
+  const faqs = z.faq.map(([q, a]) => [fill(q, p), fill(a, p)]).concat(copy.faqs);
+  const askedQ = new Set();
+  for (const [q] of faqs) {
+    const k = q.replace(/<[^>]+>/g, '').replace(/\W+/g, ' ').trim().toLowerCase();
+    if (askedQ.has(k)) throw new Error('build-suburbs: ' + p.name + ' asks "' + q + '" twice');
+    askedQ.add(k);
+  }
 
   const ld = {
     '@context': 'https://schema.org',
@@ -916,7 +1034,9 @@ ${showT((v, i) => `        <tr><th scope="row">${esc(v[0])}<span class="s"> ${es
     <div class="fact"><span class="k">Changes</span><span class="v">Free</span><span class="s">Up to 24 hours before pick-up</span></div>
   </div>
 
-  <h2>What it costs from ${esc(p.name)}</h2>
+  ${copy.intro ? `<p>${copy.intro}</p>
+
+  ` : ''}<h2>What it costs from ${esc(p.name)}</h2>
   <p>
     These are the fares the booking form quotes for ${esc(p.name)} \u2014 not &ldquo;from&rdquo; prices. One way,
     per vehicle, in Australian dollars, GST inclusive; Brisbane Airport and cruise terminal fares
@@ -952,7 +1072,10 @@ ${rows}
     More for ${esc(p.name)}: ${extra.map(([h, t]) => `<a href="${h}">${esc(t)}</a>`).join(' &middot; ')}.
   </p>
 
-  ` : ''}<h2>The drive from ${esc(p.name)}</h2>
+  ` : ''}${copy.sections.map(s => `<h2>${s.h2}</h2>
+  ${s.html}
+
+  `).join('')}<h2>The drive from ${esc(p.name)}</h2>
   ${drive.length ? `<ul>\n    ${drive.join('\n    ')}\n  </ul>` : ''}
   ${z.notes.map(n => `<p>${fill(n, p)}</p>`).join('\n  ')}
 
@@ -2261,6 +2384,14 @@ const ARTICLE_HREF_FIX = [
   ['https://www.airservicesaustralia.com/careers/air-traffic-control-careers/', 'https://www.airservicesaustralia.com/tag/delays/'],
   ['https://streetsmarts.initiatives.qld.gov.au/road-rules/child-restraints', 'https://www.qld.gov.au/transport/safety/rules/children'],
 ];
+/* 17 Dec 2026: four hand-written suburb guides were retired in favour of the
+   generated pages. A feed article (or data/article-fixes.json) that links one -
+   relative or absolute, with or without .html or a trailing slash - is sent to
+   the generated page instead. Brisbane CBD's guide is not retired yet. */
+for (const s of ['broadbeach', 'main-beach', 'burleigh-heads', 'coolangatta'])
+  for (const host of ['', SITE, 'https://skytransfers.com.au', 'http://www.skytransfers.com.au', 'http://skytransfers.com.au'])
+    for (const tail of ['.html', '', '/'])
+      ARTICLE_HREF_FIX.push([host + '/' + s + '-airport-transfers' + tail, '/' + DIR + '/' + s + '.html']);
 /* [article slug, exact words, the words that replace them] */
 const ARTICLE_TEXT_FIX = [
   ['brisbane-airport-chauffeur-to-city', 'with indicative sedan fares of $90-$140 one way', 'with a fixed sedan fare of $95 one way'],
@@ -2782,7 +2913,7 @@ const entries = REGIONS.map(r => `  <url>\n    <loc>${SITE}/${r.slug}.html</loc>
   .concat(ATTRACTIONS.map(a => `  <url>\n    <loc>${SITE}/${a.slug}.html</loc>\n    <lastmod>${a.lastmod || ATTR_LASTMOD}</lastmod>\n  </url>`))
   .concat(TOURS.map(t => `  <url>\n    <loc>${SITE}/${t.slug}.html</loc>\n    <lastmod>${t.lastmod}</lastmod>\n  </url>`))
   .concat([`  <url>\n    <loc>${SITE}/${DIR}/</loc>\n    <lastmod>${LASTMOD}</lastmod>\n  </url>`])
-  .concat(places.map(p => `  <url>\n    <loc>${SITE}${p.url}</loc>\n    <lastmod>${p.trial ? TRIAL_LASTMOD : p.oolFirst ? OOL_FIRST_LASTMOD : LASTMOD}</lastmod>\n  </url>`));
+  .concat(places.map(p => `  <url>\n    <loc>${SITE}${p.url}</loc>\n    <lastmod>${(p.copy && p.copy.lastmod) || (p.trial ? TRIAL_LASTMOD : p.oolFirst ? OOL_FIRST_LASTMOD : LASTMOD)}</lastmod>\n  </url>`));
 sm = sm.replace(/\s*<\/urlset>\s*$/, '\n' + entries.join('\n') + '\n</urlset>\n');
 fs.writeFileSync(smPath, sm);
 
@@ -2823,7 +2954,12 @@ const GUIDES = {
   'luggage-guide.html': ['airport-transfer-group-luggage-planning', 'group-airport-transfer-12-passengers'],
   [DIR + '/oxenford.html']: ['oxenford-guide-attractions-getting-around-airport-transfers', 'gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-car-seats'],
   [DIR + '/hope-island.html']: ['hope-island-guide-getting-there-getting-around-things-to-do', 'gold-coast-airport-arrivals-guide', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
-  [DIR + '/broadbeach.html']: ['is-broadbeach-worth-visiting-gold-coast', 'gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel'],
+  [DIR + '/broadbeach.html']: ['is-broadbeach-worth-visiting-gold-coast', 'gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  /* 17 Dec 2026: these three took over the article lists of the retired
+     hand-written guides (main-beach-, burleigh-heads-, coolangatta-airport-transfers.html). */
+  [DIR + '/main-beach.html']: ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  [DIR + '/burleigh-heads.html']: ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-car-seats', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
+  [DIR + '/coolangatta.html']: ['gold-coast-airport-arrivals-guide', 'brisbane-airport-to-coolangatta', '7-steps-compare-airport-transfer-quotes'],
   [DIR + '/south-brisbane.html']: ['brisbane-airport-south-bank-brisbane-airport-to-south-bank-transport-options', 'brisbane-airport-domestic-or-international-pickup', 'how-to-get-around-brisbane-city'],
   /* 10 Nov 2026: 33 of 48 service pages linked to no article, and 11 articles
      were linked from no service page. */
@@ -2833,10 +2969,6 @@ const GUIDES = {
   'point-to-point-transfers.html': ['getting-to-surfers-paradise-after-midnight', 'avoid-surge-pricing-airport-rides', '7-steps-compare-airport-transfer-quotes'],
   'minibus-hire-brisbane.html': ['booking-private-transport-brisbane-cruise-terminal', 'early-morning-brisbane-airport-transfer', 'christmas-parties-tamborine-winery-tours-transfers-guide'],
   'christmas-party-transport-gold-coast.html': ['christmas-parties-tamborine-winery-tours-transfers-guide', 'party-bus-vs-minibus-winery-tour-transport'],
-  'broadbeach-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-how-to-get-from-gold-coast-airport-to-hotel', 'gold-coast-to-brisbane-airport-what-time-to-leave', 'is-broadbeach-worth-visiting-gold-coast'],
-  'main-beach-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-chauffeur-with-meet-and-greet', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
-  'burleigh-heads-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'gold-coast-airport-transfer-car-seats', 'gold-coast-to-brisbane-airport-what-time-to-leave'],
-  'coolangatta-airport-transfers.html': ['gold-coast-airport-arrivals-guide', 'brisbane-airport-to-coolangatta', '7-steps-compare-airport-transfer-quotes'],
   'sunshine-coast-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'what-happens-if-flight-delayed'],
   'toowoomba-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'what-happens-if-flight-delayed'],
   'ipswich-airport-transfers.html': ['brisbane-airport-domestic-or-international-pickup', 'early-morning-brisbane-airport-transfer', 'fixed-price-airport-transfers-brisbane-benefits'],

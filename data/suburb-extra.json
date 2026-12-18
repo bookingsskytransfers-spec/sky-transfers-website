@@ -1,0 +1,76 @@
+{
+  "Broadbeach": {
+    "lastmod": "2026-12-17",
+    "sections": [
+      {
+        "h2": "Convention and exhibition groups",
+        "html": "<p>The Gold Coast Convention and Exhibition Centre is in Broadbeach, so a good share of our work here is delegates and exhibitors. A Sprinter 14 carries up to fourteen people and fifteen bags on one fare: {fare:Broadbeach:Sprinter 14:ool} from Gold Coast Airport, or about {perHead:Broadbeach:Sprinter 14:ool:14} a head with all fourteen seats filled, and the group arrives together rather than across four cars. A GST tax invoice comes with every booking, and regular bookers can use a <a href=\"/corporate-transfers.html\">corporate account</a>.</p>\n  <p>Exhibitors with freight should say so when booking. Pull-up banners and display cases do not fit in a sedan boot; a Luxury Minivan or Sprinter with the {extra:trailer} luggage trailer is the better choice. On the last day, if the group leaves together after the closing session, one Sprinter for the whole party is simpler than a run of cars outside the centre.</p>"
+      },
+      {
+        "h2": "Getting dropped in Broadbeach",
+        "html": "<p>Broadbeach is dense and much of it is one-way. The Star Gold Coast has its own porte-cochère and is straightforward. The apartment towers along Old Burleigh Road and the Esplanade are less so, and Surf Parade around the Oasis and the tram line has limited standing room.</p>\n  <p>Give us the building name, not only the street. It is the difference between stopping at your door and stopping somewhere you then walk from with bags.</p>"
+      }
+    ],
+    "faqs": [
+      ["Is Pacific Fair the same fare as the rest of Broadbeach?", "Yes. The convention centre, The Star and the beachfront towers are in Broadbeach, and Pacific Fair is just over the road in Broadbeach Waters, which has the same fares, so the table above applies wherever you are going."],
+      ["Can you collect from The Star after midnight?", "Yes, 24 hours a day at the same fare. There is no night rate and no surge pricing at any hour."],
+      ["Our conference group is arriving on different flights. How does that work?", "Book each arrival separately and we track each flight. If you would rather move everyone together after the last landing, tell us when you book and we will schedule it that way."]
+    ]
+  },
+  "Main Beach": {
+    "lastmod": "2026-12-17",
+    "sections": [
+      {
+        "h2": "Gold Coast Airport to Main Beach and Sea World",
+        "html": "<p>Sea World is on The Spit at Main Beach, not up the motorway at Oxenford or Coomera like the other big Gold Coast theme parks. A transfer to the park or the Sea World resort is priced as Main Beach: {fare:Main Beach:Sedan:ool} in a sedan from Gold Coast Airport, the same as anywhere else in the suburb. Gold Coast Airport is the cheaper of the two airports for Main Beach; compare the columns above. If you are planning a trip around the parks, <a href=\"/theme-park-transfers.html\">theme park transfers</a> sets Sea World, Movie World and Dreamworld out side by side.</p>"
+      },
+      {
+        "h2": "The marinas and The Spit",
+        "html": "<p>Main Beach is where the Gold Coast keeps its boats, with Marina Mirage and Mariner’s Cove along Seaworld Drive. Crew changes and charter guests are regular work for us. The Spit has a single road in and out and it backs up on event weekends, so leave more room for a departure then. A Sprinter 14 takes fourteen people and fifteen bags on one fare, which suits a boat party better than four separate cars.</p>\n  <p>Tedder Avenue is short, busy and tightly parked, and Main Beach Parade is a row of towers. Give us the building or restaurant name and the unit number, not just the street.</p>\n  <p>Cruising? Most Brisbane cruises leave from the Brisbane International Cruise Terminal at Pinkenba, near Brisbane Airport, not from the Gold Coast. The cruise terminal fare is in the table above, and <a href=\"/cruise-transfers.html\">cruise transfers</a> has the details.</p>"
+      }
+    ],
+    "faqs": [
+      ["Is Sea World the same fare as the rest of Main Beach?", "Yes. Sea World, the Sea World resort, the marinas and the apartments on Main Beach Parade are all priced as Main Beach: {fare:Main Beach:Sedan:ool} in a sedan from Gold Coast Airport."],
+      ["Can you take a group from a boat at Marina Mirage?", "Yes. A Sprinter 14 takes up to 14 passengers and 15 bags on a single fare, and the Sprinter 18 takes up to 18. For a group that keeps the vehicle for the day, hourly charter is usually better value — see <a href=\"/charters.html\">charters</a>."],
+      ["Do you carry golf bags?", "Yes, free where they fit. Four sets plus luggage will not fit in a sedan: book a Luxury Minivan or Sprinter, add the {extra:trailer} luggage trailer if you need it, and tell us when you book."]
+    ]
+  },
+  "Burleigh Heads": {
+    "lastmod": "2026-12-17",
+    "sections": [
+      {
+        "h2": "Gold Coast Airport or Brisbane Airport?",
+        "html": "<p>Burleigh Heads is close to Gold Coast Airport and a long way from Brisbane, and the fares show it: a sedan from Brisbane Airport costs {diff:Burleigh Heads:Sedan:bne-ool} more than the same car from Gold Coast Airport. If your flights are not booked yet, that is a strong argument for flying into Gold Coast.</p>\n  <p>For a departure we still work the pick-up time back from your airline’s check-in cut-off rather than from the drive, because the bag-drop queue does not care how close you are staying.</p>"
+      },
+      {
+        "h2": "Surfboards and the headland streets",
+        "html": "<p>Burleigh’s point break is the reason for a lot of these bookings. Surfboards travel free where they fit. A shortboard will usually go in an SUV or a Luxury Minivan. For a longboard or a multi-board bag, book a Luxury Minivan or Sprinter with the {extra:trailer} luggage trailer, and put the board lengths in the booking notes.</p>\n  <p>The streets climbing the headland towards Burleigh Head National Park are narrow, steep and tightly parked. If you are staying up there rather than on the Esplanade, give us the building name and number, and expect the drop to be at the kerb rather than in a driveway.</p>"
+      }
+    ],
+    "faqs": [
+      ["Do surfboards cost extra?", "No. Boards travel free where they fit. Tell us what you are bringing, with the length of any board, so we send a vehicle they fit in — or add the {extra:trailer} luggage trailer to a Luxury Minivan or Sprinter."],
+      ["Can you fit a family of six with luggage?", "A Luxury Minivan takes up to six passengers and six bags: {fare:Burleigh Heads:Luxury Minivan:ool} from Gold Coast Airport. With prams or boards as well, add the {extra:trailer} trailer rather than splitting into two cars."]
+    ]
+  },
+  "Coolangatta": {
+    "lastmod": "2026-12-17",
+    "sections": [
+      {
+        "h2": "Fly into Gold Coast if you can",
+        "html": "<p>Both airports are fixed, published fares from Coolangatta, but they are far apart in price. A sedan from Brisbane Airport costs {diff:Coolangatta:Sedan:bne-ool} more than the same car from Gold Coast Airport, so if your flights are not booked yet, that gap is worth knowing.</p>"
+      },
+      {
+        "h2": "The border and the clocks",
+        "html": "<p>The Queensland–New South Wales border runs through Coolangatta: cross Boundary Street and you are in Tweed Heads. From early October to early April, New South Wales observes daylight saving and Queensland does not, so Tweed Heads runs an hour ahead of Coolangatta, a few hundred metres away.</p>\n  <p>We schedule against your flight time in the airport’s own clock, which is Queensland time. If you give us a pick-up time from a Tweed address in summer, tell us which clock you mean. Tweed Heads and Kingscliff are quoted on request: call or WhatsApp us with the date and we fix the price before you book. The Byron Bay district is a published fare, {fare:Byron Bay:Sedan:ool} in a sedan from Gold Coast Airport; see <a href=\"/byron-bay-transfers.html\">Byron Bay transfers</a>.</p>"
+      },
+      {
+        "h2": "Surfboards",
+        "html": "<p>Snapper Rocks, Greenmount and Kirra bring a lot of people through this airport, and boards travel free where they fit. A shortboard will usually go in an SUV or a Luxury Minivan. For a longboard or a multi-board bag, book a Luxury Minivan or Sprinter with the {extra:trailer} luggage trailer, and put the board lengths in the booking notes.</p>"
+      }
+    ],
+    "faqs": [
+      ["Is the sedan fare really the whole price?", "Yes. {fare:Coolangatta:Sedan:ool} from Gold Coast Airport is for the vehicle, one way, GST included, for one to three passengers. There is no surge, no night rate and no minimum-fare top-up on short runs."],
+      ["I am staying in Tweed Heads. Which time should I give you?", "Give us your flight time; we set the pick-up in Queensland time. If you give us a pick-up time from a Tweed address in summer, say which clock you mean."]
+    ]
+  }
+}
