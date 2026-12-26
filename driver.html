@@ -94,6 +94,20 @@
   .job,.week{box-shadow:var(--shadow)}
   .contact a{background:var(--card)}
   [hidden]{display:none!important}
+  /* ---- payment to collect (26 Dec 2026) ---- */
+  .collect{border:2px solid var(--gold);border-radius:12px;background:var(--gold-soft);color:var(--ink);padding:12px;margin:10px 0 0;font-size:15px}
+  .collect .cl{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-weight:800}
+  .collect .amt{font-size:24px;line-height:1.1}
+  .collect small{display:block;font-size:13.5px;margin-top:2px;color:var(--text)}
+  .collect .go{font-size:17px;padding:14px;margin-top:10px}
+  .collect .sent{font-weight:700;margin-top:8px}
+  .collect .textit{display:block;text-align:center;margin-top:10px;padding:13px;border-radius:12px;background:var(--navy);color:var(--navy-text);
+    text-decoration:none;font-size:17px;font-weight:800}
+  .collect .again{display:block;width:100%;margin-top:8px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--card);
+    color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+  .collect .again[disabled]{opacity:.55}
+  .collect.ok{border-color:var(--ok);background:var(--ok-soft);font-weight:800}
+  .job.s-done.owing{opacity:1}
   /* ---- the greet sign (15 Dec 2026): held up at arrivals, so always
      black on white whatever the phone's theme, as big as it will go ---- */
   .signbtn{display:block;width:100%;margin:10px 0 0;padding:14px 12px;border:2px solid var(--gold);border-radius:12px;
@@ -166,7 +180,7 @@
 
   function post(path, body){
     return fetch(API + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) throw new Error(d.error || "Something went wrong."); return d; }); });
+      .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ if (!r.ok) { var e = new Error(d.error || "Something went wrong."); e.status = r.status; throw e; } return d; }); });
   }
   function msg(text, ok){ var b = $("msg"); b.hidden = !text; b.textContent = text || ""; b.classList.toggle("ok", !!ok); }
 
@@ -180,14 +194,24 @@
   var NEXT = { assigned: ["accepted", "Accept job"], accepted: ["on_way", "I'm on my way"], on_way: ["on_location", "I'm on location"],
                on_location: ["pob", "Passenger on board"], pob: ["done", "Job done"], declined: ["accepted", "Actually, I can do it"] };
 
-  var TODAY = null;
+  var TODAY = null, JOBS = [], loadSeq = 0;
   function load(){
     if (!t) { $("list").innerHTML = ""; msg("Open this page from the job link the office sent you on WhatsApp."); return; }
+    /* a slow answer to an older request never draws over a newer one */
+    var n = ++loadSeq;
     return post("/driver/jobs", { t: t }).then(function(d){
+      if (n !== loadSeq) return;
       msg(""); TODAY = d.today;
       $("hello").textContent = "Hi " + String(d.driver.name || "").split(" ")[0] + " — your jobs";
-      render(d.jobs || []);
-    }).catch(function(err){ $("list").innerHTML = ""; msg(err.message); });
+      JOBS = d.jobs || [];
+      render(JOBS);
+    }).catch(function(err){
+      if (n !== loadSeq) return;
+      /* no signal, or our server restarting: keep the jobs already on the screen */
+      var away = err instanceof TypeError || err.status >= 500;
+      if (away && TODAY) { msg("No connection. These are your jobs as last loaded."); return; }
+      $("list").innerHTML = ""; msg(away ? "No connection. Please check your signal and press Refresh." : err.message);
+    });
   }
 
   function render(jobs){
@@ -198,7 +222,8 @@
     groups.forEach(function(g){
       var these = jobs.filter(g[1]);
       /* Finished jobs from yesterday are history, not work. */
-      if (g[0] === "Earlier") these = these.filter(function(j){ return j.status !== "done" && j.status !== "declined"; });
+      /* unless the guest still has to pay: a trip finished just before midnight */
+      if (g[0] === "Earlier") these = these.filter(function(j){ return (j.status !== "done" || owes(j) || (j.collect && j.collect.state === "paid")) && j.status !== "declined"; });
       if (!these.length) return;
       list.appendChild(el("h2", "", g[0]));
       these.forEach(function(j){ list.appendChild(card(j)); });
@@ -206,8 +231,78 @@
     signRefreshed(jobs);
   }
 
+  /* ---- payment to collect (26 Dec 2026) ------------------------------------
+     Only on a job the server says has money to collect. The link goes to the
+     guest when the driver presses the button and never by itself. */
+  function owes(j){ return !!(j.collect && j.collect.state === "due"); }
+  function money(n){ n = Number(n) || 0; return "$" + (n % 1 ? n.toFixed(2) : n); }
+  function clock(iso){ var d = new Date(iso); return isNaN(d) ? "" : ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  function collectBox(j){
+    var k = j.collect;
+    if (k.state === "paid") return el("div", "collect ok", "Paid ✓ Nothing more to collect");
+    if (k.state !== "due") return el("div", "collect", "Payment: please check with the office");
+    var box = el("div", "collect"), top = el("div", "cl");
+    top.appendChild(el("span", "", k.balance ? "Balance to collect" : "To collect"));
+    top.appendChild(el("span", "amt", money(k.amount)));
+    box.appendChild(top);
+    if (k.both) box.appendChild(el("small", "", "For the whole booking, both trips"));
+    if (!k.canSend) {
+      /* on board just before midnight for a pick-up dated tomorrow */
+      var early = (j.status === "pob" || j.status === "done") && TODAY && j.date > TODAY;
+      box.appendChild(el("small", "", early ? "You can send the payment link from midnight, on the day of the trip." : "You can send the payment link once the passenger is on board."));
+      return box;
+    }
+    if (k.url) {
+      box.appendChild(el("div", "sent", k.emailedAt ? "Link emailed to the guest at " + clock(k.emailedAt) + ". Waiting for payment." : "Link ready, but not emailed. Please text it to the guest."));
+      var num = String(j.phone || "").replace(/[^\d+]/g, "");
+      /* no number on the booking: the driver's messages open with the link in, to address by hand */
+      var tx = el("a", "textit", "Text the link to the guest");
+      tx.href = "sms:" + num + "?&body=" + encodeURIComponent("Thank you for travelling with Sky Transfers. You can pay the " + money(k.amount) + " for booking " + j.ref + " securely here: " + k.url);
+      box.appendChild(tx);
+    }
+    var note = noteFor(j);
+    if (note) box.appendChild(el("div", "sent", note));
+    var busy = SENDING[j.ref + j.leg];
+    var b = el("button", k.url ? "again" : "go green", busy ? "Sending…" : k.url ? "Send again" : "Send payment link");
+    b.type = "button"; b.disabled = !!busy;
+    b.addEventListener("click", function(){ sendLink(j, b); });
+    box.appendChild(b);
+    return box;
+  }
+  /* what the last press said, on the card itself: the message box at the top
+     may be off the screen. Gone after five minutes or at the next press. */
+  var NOTE = {}, SENDING = {};
+  function noteFor(j){
+    var n = NOTE[j.ref + j.leg];
+    if (!n || Date.now() - n.at > 5 * 60e3) return "";
+    /* the answer was lost on the way back, but the job shows it did go */
+    if (n.lost && (j.collect.sentAt || "") !== n.sentAt) return "";
+    return n.text;
+  }
+  function sendLink(j, btn){
+    var key = j.ref + j.leg;
+    if (SENDING[key]) return;
+    delete NOTE[key]; SENDING[key] = true;
+    btn.disabled = true; btn.textContent = "Sending…";
+    function say(text, lost){ NOTE[key] = { text: text, at: Date.now(), lost: !!lost, sentAt: j.collect.sentAt || "" }; }
+    post("/driver/payment-link", { t: t, ref: j.ref, leg: j.leg }).then(function(d){
+      if (d.recent) say("Already emailed a few minutes ago. Ask the guest to check their junk folder, or text it to them.");
+      else if (!d.emailed && d.hasEmail) say("The email did not go through.");
+    }, function(err){
+      if (err instanceof TypeError) say("The connection dropped, so the link may not have gone. Please try again.", true);
+      else say(err.message);
+    }).then(function(){
+      delete SENDING[key];
+      /* it may just have been paid: show the job as it is now */
+      return load();
+    }).then(function(){
+      /* could not refresh: the note still goes on the card that is there */
+      if (JOBS.length && $("list").children.length) render(JOBS);
+    });
+  }
+
   function card(j){
-    var c = el("div", "job s-" + j.status);
+    var c = el("div", "job s-" + j.status + (owes(j) ? " owing" : ""));
     var top = el("div", "top");
     top.appendChild(el("span", "time", j.time));
     top.appendChild(el("span", "date", niceDate(j.date)));
@@ -258,6 +353,8 @@
       sb.addEventListener("click", function(){ openSign(j); });
       c.appendChild(sb);
     }
+
+    if (j.collect) c.appendChild(collectBox(j));
 
     var nx = NEXT[j.status];
     if (nx) {
