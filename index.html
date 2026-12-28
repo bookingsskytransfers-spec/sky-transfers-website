@@ -650,6 +650,7 @@
   .party-ctl input{width:56px;height:40px;border:0;border-left:1px solid var(--line);border-right:1px solid var(--line);text-align:center;font:inherit;font-size:16px;font-weight:700;background:transparent;color:var(--ink);-moz-appearance:textfield}
   .party-ctl input::-webkit-outer-spin-button,.party-ctl input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
   .party-note{font-size:14px;color:var(--muted);flex:1 1 240px}
+  .party-note.why{font-size:15px;color:var(--ink);font-weight:700}
   .veh.too-small{opacity:.4;cursor:not-allowed}
   .veh .pp{font-size:13px;font-weight:700;color:var(--gold-deep);margin-top:2px}
   .veh .rec{align-self:flex-start;font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:999px;margin-top:6px;background:var(--gold-soft);color:var(--gold-deep);border:1px solid var(--gold)}
@@ -1142,7 +1143,7 @@
         <input id="qc-pax" type="number" min="1" max="18" value="2" inputmode="numeric" aria-describedby="party-note">
         <button type="button" id="qc-pax-up" aria-label="One more passenger">+</button>
       </div>
-      <span class="party-note" id="party-note"></span>
+      <span class="party-note" id="party-note" aria-live="polite"></span>
     </div>
     <!-- Still the single source of truth for isReturn(); driven by the
          One-way / Return buttons in step one, never shown itself. -->
@@ -1867,7 +1868,7 @@ function refresh(){
   $("req-panel").hidden = true;
   $("auto-ok").hidden = true;
   var sb = $("submit-btn");
-  sb.disabled = false; state.sentVehicle = null;
+  sb.disabled = false; state.sentVehicle = null; lockPax(false);
   syncTrailer();
   sb.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
   state.p2p = null; state.kmq = null;
@@ -2095,6 +2096,16 @@ function stopsChanged(){
   renderGrid(state.lastRates);
 }
 
+var MAX_PAX = 18;          /* the biggest vehicle in VEH_CAP */
+/* Why a vehicle cannot be chosen for this party, and the first one that can. */
+function tooSmallMsg(i, pax){
+  var next = -1;
+  for (var k = 0; k < VEHICLES.length; k++) { if (VEH_CAP[k] >= pax) { next = k; break; } }
+  return "The " + VEHICLES[i].name + " seats " + VEH_CAP[i] + ". For " + pax + " passengers " +
+    (next >= 0 ? "you need the " + VEHICLES[next].name + (VEH_CAP[next] < MAX_PAX ? " or larger." : ".")
+               : "we run more than one vehicle — call us and we will arrange it.");
+}
+
 /* Builds the vehicle cards from a fare per vehicle (null = quoted by hand).
    Shared by the airport table and the point-to-point quote so the two can
    never drift apart in how they look or what they let the guest choose. */
@@ -2141,59 +2152,16 @@ function renderGrid(rates){
       sn.hidden = false;
     }
   }
-  var pax = Math.max(1, parseInt(($("qc-pax") || {}).value, 10) || 1);
-  /* VEHICLES is in ascending price order on every route, so the first one that
-     seats the party is also the cheapest that seats it. Since 3 Nov 2026 the
-     18-seat Sprinter has transfer fares too, so above 14 passengers it wins. */
-  var recIdx = -1;
-  for (var ri = 0; ri < VEHICLES.length; ri++) {
-    if (!VEHICLES[ri].quote && VEH_CAP[ri] >= pax) { recIdx = ri; break; }
-  }
-  /* Kept for safety: if a vehicle ever carries quote:true again, the biggest one
-     that seats the party is still badged. Past 18 we leave nothing badged: that
-     is coach work and belongs on a phone call. */
-  if (recIdx === -1) {
-    for (var rj = 0; rj < VEHICLES.length; rj++) {
-      if (VEH_CAP[rj] >= pax) { recIdx = rj; break; }
-    }
-  }
-  /* Rideshare SEAT counts, never rideshare fares: an XL seats up to six in
-     Australia and a standard car four, so above those numbers a party needs
-     more than one vehicle. Their price is set at the moment of travel, so any
-     figure printed here would be wrong before it was read.
-     The two largest branches come first because above 14 passengers nothing in
-     the fare table fits, and claiming one vehicle would simply be untrue. */
-  var pnote = $("party-note");
-  if (pnote) {
-    if (pax > 18) {
-      pnote.textContent = "More than 18 passengers means our 53-seat coach, quoted per job — call us or see charters.";
-    } else if (pax > 14) {
-      pnote.textContent = "Above 14 passengers the 18-seat Sprinter is the vehicle." + (res.rates[7] == null ? " On this kind of trip it is quoted per job." : "");
-    } else if (pax >= 7) {
-      pnote.textContent = "All " + pax + " of you travel together in one vehicle. A rideshare XL seats up to 6, so you would need " + Math.ceil(pax / 6) + " cars.";
-    } else if (pax >= 5) {
-      pnote.textContent = "All " + pax + " of you travel together in one vehicle. A standard rideshare seats 4, so you would need 2 cars.";
-    } else {
-      pnote.textContent = "";
-    }
-  }
   VEH_SHOW.forEach(function(i){
     var v = VEHICLES[i];
     var b = document.createElement("button");
     b.type = "button"; b.className = "veh"; b.setAttribute("data-veh", v.name);
-    var fits = VEH_CAP[i] >= pax;
-    if (!fits) { b.classList.add("too-small"); b.setAttribute("aria-disabled", "true"); }
-    /* Per-head figure divides by the actual party, not by capacity: the number
-       a customer wants is what this trip costs each of them. Suppressed below
-       three, where halving the fare tells nobody anything they cannot see. */
     /* A null fare means this vehicle is quoted by hand on this route - the
        18-seater on point-to-point trips, and anything the
        point-to-point engine declined. */
     var sx = state.stopX ? state.stopX[i] : 0;
     var byHand = v.quote || res.rates[i] == null || sx == null || (rr && rr[i] == null);
-    var pp = (!byHand && fits && pax >= 3)
-      ? "<span class='pp'>" + money(Math.round((res.rates[i] + sx) / pax)) + " each for " + pax + "</span>" : "";
-    var badge = (i === recIdx) ? "<span class='rec'>Best fit</span>" : "";
+    b.oneWay = byHand ? null : res.rates[i] + sx;      /* what drawParty() divides by the party */
     b.innerHTML = "<span class='veh-art'>" + VEH_SVG[i] + "</span><span class='name'>" + v.name + "</span>" + (v.model ? "<span class='model'>" + v.model + "</span>" : "") + "<span class='cap'>" + v.cap + "</span>" +
       "<span class='price'>" + (byHand ? "Quote <small>on request</small>"
         : rr
@@ -2201,21 +2169,16 @@ function renderGrid(rates){
           ? money(returnTransfer(res.rates[i], rr[i]) + sx) + " <small>return</small>"
             + "<small class='saving'>save " + money(res.rates[i] + rr[i] - returnTransfer(res.rates[i], rr[i])) + "</small>"
         : money(tripPrice(res.rates[i]) + sx) + " <small>" + (isReturn() ? "return" : state.hourly ? "for " + hoursSel() + " h" : "one-way") + "</small>"
-          + (isReturn() ? "<small class='saving'>save " + money(res.rates[i] * 2 - returnTransfer(res.rates[i])) + "</small>" : "")) + "</span>" + pp + badge;
+          + (isReturn() ? "<small class='saving'>save " + money(res.rates[i] * 2 - returnTransfer(res.rates[i])) + "</small>" : "")) + "</span>";
     b.addEventListener("click", function(){
       /* Dimmed was not the same as blocked. A party of six could still click
          the Sedan and book it the whole way through — the server prices by
          route and vehicle and never looks at passenger count — and the first
          anyone knew was a driver arriving in a three-seater. The card stays
          visible, so the price ladder still reads; it just cannot be chosen. */
-      if (!fits) {
-        if (pnote) {
-          pnote.textContent = (recIdx >= 0)
-            ? "The " + v.name + " seats " + VEH_CAP[i] + ". For " + pax +
-              " passengers you need the " + VEHICLES[recIdx].name + " or larger."
-            : "The " + v.name + " seats " + VEH_CAP[i] + ". For " + pax +
-              " passengers we run more than one vehicle — call us and we will arrange it.";
-        }
+      var pnote = $("party-note");
+      if (VEH_CAP[i] < state.paxDrawn) {
+        if (pnote) pnote.textContent = tooSmallMsg(i, state.paxDrawn);
         var pcard = document.querySelector(".party");
         if (pcard) pcard.scrollIntoView({behavior: "smooth", block: "nearest"});
         return;
@@ -2234,6 +2197,7 @@ function renderGrid(rates){
         return;
       }
       $("custom-card").hidden = true;
+      if (pnote) { pnote.textContent = state.partyNote; pnote.classList.remove("why"); }    /* a "too small" line has done its job */
       state.vehicle = v.name; state.price = res.rates[i]; state.stopExtra = sx || 0;
       state.retPrice = rr ? rr[i] : null;
       track("select_vehicle", withRetRoute({vehicle: v.name, value: res.rates[i], currency: "AUD",
@@ -2257,6 +2221,74 @@ function renderGrid(rates){
     });
     grid.appendChild(b);
   });
+  drawParty();
+}
+
+/* Everything on the vehicle cards that depends on the party size: which one is
+   the best fit, which are too small, the per-head price and the line beside
+   the passenger box. No fare depends on it, so a new count changes the cards
+   where they stand - replacing them would lose a tap already on its way. */
+function drawParty(){
+  var pax = Math.max(1, parseInt(($("qc-pax") || {}).value, 10) || 1);
+  state.paxDrawn = pax;
+  /* VEHICLES is in ascending price order on every route, so the first one that
+     seats the party is also the cheapest that seats it. Since 3 Nov 2026 the
+     18-seat Sprinter has transfer fares too, so above 14 passengers it wins. */
+  var recIdx = -1;
+  for (var ri = 0; ri < VEHICLES.length; ri++) {
+    if (!VEHICLES[ri].quote && VEH_CAP[ri] >= pax) { recIdx = ri; break; }
+  }
+  /* Kept for safety: if a vehicle ever carries quote:true again, the biggest one
+     that seats the party is still badged. Past 18 we leave nothing badged: that
+     is coach work and belongs on a phone call. */
+  if (recIdx === -1) {
+    for (var rj = 0; rj < VEHICLES.length; rj++) {
+      if (VEH_CAP[rj] >= pax) { recIdx = rj; break; }
+    }
+  }
+  /* Rideshare SEAT counts, never rideshare fares: an XL seats up to six in
+     Australia and a standard car four, so above those numbers a party needs
+     more than one vehicle. Their price is set at the moment of travel, so any
+     figure printed here would be wrong before it was read.
+     The two largest branches come first because above 14 passengers nothing in
+     the fare table fits, and claiming one vehicle would simply be untrue. */
+  var pnote = $("party-note");
+  if (pnote) {
+    pnote.classList.remove("why");
+    if (pax > 18) {
+      pnote.textContent = "More than 18 passengers means our 53-seat coach, quoted per job — call us or see charters.";
+    } else if (pax > 14) {
+      pnote.textContent = "Above 14 passengers the 18-seat Sprinter is the vehicle." + (state.lastRates[7] == null ? " On this kind of trip it is quoted per job." : "");
+    } else if (pax >= 7) {
+      pnote.textContent = "All " + pax + " of you travel together in one vehicle. A rideshare XL seats up to 6, so you would need " + Math.ceil(pax / 6) + " cars.";
+    } else if (pax >= 5) {
+      pnote.textContent = "All " + pax + " of you travel together in one vehicle. A standard rideshare seats 4, so you would need 2 cars.";
+    } else {
+      pnote.textContent = "";
+    }
+  }
+  state.partyNote = pnote ? pnote.textContent : "";
+  Array.prototype.forEach.call($("veh-grid").querySelectorAll(".veh"), function(b){
+    var i = 0;
+    while (i < VEHICLES.length && VEHICLES[i].name !== b.getAttribute("data-veh")) i++;
+    var fits = VEH_CAP[i] >= pax;
+    b.classList.toggle("too-small", !fits);
+    if (fits) b.removeAttribute("aria-disabled"); else b.setAttribute("aria-disabled", "true");
+    /* Per-head figure divides by the actual party, not by capacity: the number
+       a customer wants is what this trip costs each of them. Suppressed below
+       three, where halving the fare tells nobody anything they cannot see. */
+    line(b, "pp", b.oneWay != null && fits && pax >= 3 ? money(Math.round(b.oneWay / pax)) + " each for " + pax : "");
+    line(b, "rec", i === recIdx ? "Best fit" : "");
+  });
+  function line(b, cls, text){
+    var el = b.querySelector("." + cls);
+    if (!text) { if (el) b.removeChild(el); return; }
+    if (!el) {
+      el = document.createElement("span"); el.className = cls;
+      b.insertBefore(el, cls === "pp" ? b.querySelector(".rec") : null);
+    }
+    el.textContent = text;
+  }
 }
 
 /* The pick-up and drop-off address boxes further down. An airport (or the
@@ -2478,29 +2510,100 @@ function followRet(){
 (function(){
   var inp = $("qc-pax"), bp = $("bf-pax");
   if (!inp) return;
-  function clearPick(){
-    /* The selected vehicle may no longer seat the party, so drop it rather than
-       carry a stale price into the booking. */
-    state.vehicle = null; state.price = null;
+  /* The count never changes a price, so a chosen vehicle that still seats the
+     party stays chosen and the form stays open (29 Dec 2026). It used to be
+     dropped on every change: a guest who changed Passengers in the form and
+     then tapped the next box, luggage, was sent back to the vehicle grid. */
+  var pressed = null;                           /* what the guest last pressed */
+  document.addEventListener("pointerdown", function(e){ pressed = e.target; }, true);
+  document.addEventListener("keydown", function(){ pressed = null; }, true);
+  /* The cards grow or shrink a line with the count. Whatever the guest is
+     pressing (the next box, a card, the + button), or typing in, stays put. */
+  function holding(fn){
+    var at = document.activeElement;
+    var el = pressed && pressed.isConnected && pressed.getClientRects().length ? pressed
+           : at && at !== document.body && at.getClientRects().length ? at : bp;
+    if (el && el.closest && el.closest(".veh")) el = el.closest(".veh");
+    var top = el && el.getClientRects().length ? el.getBoundingClientRect().top : null;
+    fn();
+    if (top === null || !el.getClientRects().length) return;
+    var moved = el.getBoundingClientRect().top - top;
+    if (moved) window.scrollBy({top: moved, left: 0, behavior: "instant"});
+  }
+  function reopenSend(){
+    var sb = $("submit-btn");
+    sb.disabled = false; state.sentVehicle = null; $("auto-ok").hidden = true;
+    sb.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
+    syncPayChoice();
+  }
+  /* The vehicle cannot take the party: it cannot be booked, so the guest
+     chooses again - with the reason on screen and everything typed kept. */
+  function dropPick(why){
+    var form = !$("book-card").hidden;
+    state.vehicle = null; state.price = null; state.stopExtra = 0;
+    $("custom-card").hidden = true; $("book-card").hidden = true;
+    $("req-panel").hidden = true;
+    reopenSend(); syncTrailer();
+    Array.prototype.forEach.call($("veh-grid").children, function(c){ c.classList.remove("selected"); });
+    drawParty();
+    var note = $("party-note"), card = document.querySelector(".party");
+    if (note && why) { note.textContent = why + (form ? " Your booking details are kept." : ""); note.classList.add("why"); }
+    /* Bring the reason on screen (80px: the sticky header), but not when the
+       guest is already pressing another vehicle. */
+    if (note && why && card && !(pressed && pressed.closest && pressed.closest(".veh"))) {
+      var r = note.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > window.innerHeight) card.scrollIntoView({behavior: "smooth", block: "center"});
+    }
+  }
+  function changed(n, over){
+    /* Leaving the box fires "change" with the number already shown. */
+    if (state.lastRates && state.paxDrawn === n && !over) return;
+    if (!state.lastRates || $("quote-card").hidden || !$("veh-grid").querySelector(".veh")) {
+      state.vehicle = null; state.price = null;
+      refresh();
+      return;
+    }
+    if (over) {
+      var coach = "One vehicle seats up to " + MAX_PAX + ". " + over + " passengers means our 53-seat coach, quoted per job — call us or see charters.";
+      dropPick(coach);
+      state.partyNote = coach;                  /* stays up even if the 18-seater is tapped next */
+      return;
+    }
+    for (var i = 0; i < VEHICLES.length; i++) if (VEHICLES[i].name === state.vehicle) break;
+    holding(function(){
+      if (i < VEHICLES.length && VEH_CAP[i] >= n) {
+        drawParty();
+        $("req-panel").hidden = true;           /* its text carries the old count */
+        if (state.sentVehicle) reopenSend();    /* already sent: let the new count be sent */
+        updateTotal();
+      } else dropPick(i < VEHICLES.length ? tooSmallMsg(i, n) : "");
+    });
   }
   function apply(n){
-    n = Math.max(1, Math.min(18, n));
+    var over = n > MAX_PAX ? n : 0;
+    n = Math.max(1, Math.min(MAX_PAX, n));
     inp.value = n;
     if (bp) bp.value = n;
-    clearPick();
-    refresh();
+    changed(n, over);
   }
-  $("qc-pax-down").addEventListener("click", function(){ apply((parseInt(inp.value, 10) || 1) - 1); });
-  $("qc-pax-up").addEventListener("click", function(){ apply((parseInt(inp.value, 10) || 1) + 1); });
+  /* A page brought back by the browser's Back button gets its old number put
+     back in the box without any event, after the cards were drawn for 2. */
+  window.addEventListener("pageshow", function(){
+    var n = parseInt(inp.value, 10);
+    if (state.lastRates && n && n !== state.paxDrawn) apply(n);
+  });
+  /* a box left empty goes back to the number in the other one */
+  function num(el, other){ return parseInt(el.value, 10) || (other && parseInt(other.value, 10)) || 1; }
+  $("qc-pax-down").addEventListener("click", function(){ apply(num(inp, bp) - 1); });
+  $("qc-pax-up").addEventListener("click", function(){ apply(Math.min(MAX_PAX, num(inp, bp) + 1)); });
   inp.addEventListener("input", function(){
     var n = parseInt(inp.value, 10);
     if (!n || n < 1 || n > 18) return;   /* leave a half-typed number alone */
     if (bp) bp.value = n;
-    clearPick();
-    refresh();
+    changed(n);
   });
-  inp.addEventListener("change", function(){ apply(parseInt(inp.value, 10) || 1); });
-  if (bp) bp.addEventListener("change", function(){ apply(parseInt(bp.value, 10) || 1); });
+  inp.addEventListener("change", function(){ apply(num(inp, bp)); });
+  if (bp) bp.addEventListener("change", function(){ apply(num(bp, inp)); });
 })();
 
 attachAC("pu", "pu-list", function(p, addr, loc, unlisted){ state.pu = p; state.puAddr = addr || null; state.puLoc = loc || null; state.puUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
@@ -3030,17 +3133,38 @@ function refreshLeadTime(){
    does the finer filtering once a time is entered. */
 $("bf-date").min = new Date(Date.now() + BNE_OFFSET_MS).toISOString().slice(0, 10);
 
+/* The chosen vehicle must seat the party, whatever the boxes did on the way. */
+function seatsParty(){
+  for (var i = 0; i < VEHICLES.length; i++) if (VEHICLES[i].name === state.vehicle) break;
+  var n = parseInt($("bf-pax").value, 10) || 1;
+  if (i < VEHICLES.length && n <= VEH_CAP[i]) return true;
+  $("bf-pax").dispatchEvent(new Event("change"));
+  return false;
+}
+/* While a request is on its way the count is held, so the page can never say
+   "sent" beside a number the office did not get. */
+function lockPax(on){
+  ["bf-pax", "qc-pax", "qc-pax-down", "qc-pax-up"].forEach(function(id){ $(id).disabled = on; });
+}
+lockPax(false);                                 /* a reload can bring a locked box back */
+/* Back from the payment page to the page as it was left: open for business. */
+window.addEventListener("pageshow", function(e){
+  if(!e.persisted) return;
+  lockPax(false);
+  $("pay-btn").disabled = false; $("pay-btn").textContent = "Pay securely & confirm now";
+});
 $("book-form").addEventListener("submit", function(e){
   e.preventDefault();
-  if(!state.vehicle) return;
+  if(!state.vehicle || !seatsParty()) return;
   if(!refreshLeadTime()){ leadBlocked("tried_to_book"); $("lead-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
   if(window.__checkReturn && !window.__checkReturn()){ $("ret-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
   if(SERVER_URL){
     /* sent / sentValue: what the request was sent for - the guest may pick
        another vehicle before the reply lands */
     var btn = $("submit-btn"), orig = btn.textContent, sent = state.vehicle, sentValue = currentTotal(), sentRet = !!retChosen();
-    btn.disabled = true; btn.textContent = "Sending…";
+    btn.disabled = true; btn.textContent = "Sending…"; lockPax(true);
     postJSON("/request-booking", bookingPayload()).then(function(res){
+      lockPax(false);
       if(res.ok && res.data && res.data.ok){
         state.sentVehicle = sent;
         track("booking_request", withRetRoute({value: sentValue, currency: "AUD",
@@ -3056,6 +3180,7 @@ $("book-form").addEventListener("submit", function(e){
         }
       } else { throw new Error(res.data && res.data.error); }
     }).catch(function(err){
+      lockPax(false);
       btn.disabled = false; btn.textContent = orig; syncPayChoice();
       track("request_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
       showRequestPanel("We couldn’t reach our booking system just now — send us these details instead and we’ll confirm shortly.");
@@ -3139,9 +3264,9 @@ $("pay-btn").addEventListener("click", function(){
   if(!form.checkValidity()){ form.reportValidity(); return; }
   if(!refreshLeadTime()){ leadBlocked("tried_to_book"); $("lead-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
   if(window.__checkReturn && !window.__checkReturn()){ $("ret-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
-  if(!state.vehicle || !SERVER_URL) return;
+  if(!state.vehicle || !SERVER_URL || !seatsParty()) return;
   var btn = $("pay-btn");
-  btn.disabled = true; btn.textContent = "Opening secure payment…";
+  btn.disabled = true; btn.textContent = "Opening secure payment…"; lockPax(true);
   /* Fired before the request, not after it. begin_checkout only happens once
      Stripe has handed back a URL, so without this a guest who clicks Pay and
      gets nothing is indistinguishable in GA4 from one who never clicked at all.
@@ -3157,6 +3282,7 @@ $("pay-btn").addEventListener("click", function(){
     }
     else { throw new Error(res.data && res.data.error); }
   }).catch(function(err){
+    lockPax(false);
     btn.disabled = false; btn.textContent = "Pay securely & confirm now";
     /* Server error text, or "timeout after 15s" - never anything the guest
        typed. Capped so a long stack trace cannot become the dimension value. */
