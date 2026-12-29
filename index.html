@@ -2321,6 +2321,9 @@ function drawParty(){
    it. A hand-typed address stays while its place does, or if it already names
    the new one. */
 function hubPlace(p){ return p === OOL || p === BNE || p === CRUISE; }
+/* one street type, written any of these ways */
+var STREET_TYPES = ["avenue ave av", "street st", "road rd", "court ct crt", "crescent cres cr", "parade pde", "place pl", "drive dr", "lane ln", "close cl",
+  "circuit cct", "terrace tce ter", "boulevard blvd bvd", "highway hwy", "esplanade esp", "square sq", "grove gr", "parkway pkwy"];
 function fillAddr(el, place, want){
   if (!place) return;                         /* half-way through choosing: leave it */
   var key = place + "|" + want, was = el.dataset.place || "", text = el.value;
@@ -2328,8 +2331,9 @@ function fillAddr(el, place, want){
   /* a suburb, not a street called after one: "Nerang QLD", never "Nerang Street" */
   var names = function(p){ return [p].concat(ALSO_TYPED[p] || []).some(function(n){ return has(n, "(?=\\s*(?:$|[,.]|(?:qld|nsw|queensland|australia)\\b|\\d{4}\\b))"); }); };
   /* the street picked, in the text box however its last word is written: "Unit 12, 1 Cavill Avenue" holds "1 Cavill Ave" */
-  var street = want.split(",")[0], cut = /^(.*\d\S*\s+\S.*)\s+([a-z])\S*$/i.exec(street);
-  var holds = has(street, "(?![A-Za-z0-9])") || (!!cut && has(cut[1], "(?=\\s*(?:$|,)|\\s+" + cut[2] + "[a-z]*(?![A-Za-z0-9]))"));
+  var street = want.split(",")[0], cut = /^(.*\d\S*\s+\S.*)\s+([a-z]+)$/i.exec(street);
+  var kin = cut && STREET_TYPES.filter(function(t){ return t.split(" ").indexOf(cut[2].toLowerCase()) > -1; })[0];
+  var holds = has(street, "(?![A-Za-z0-9])") || (!!kin && has(cut[1], "(?=\\s*(?:$|,)|\\s+(?:" + kin.replace(/ /g, "|") + ")(?![A-Za-z0-9]|\\s+(?:north|south|east|west|[nsew])(?![A-Za-z0-9])))"));
   var ours = !el.value || el.value === el.dataset.autofill;
   var moved = el.dataset.key !== undefined && el.dataset.key !== key && (sameName(place, was)
     ? !!want && !holds      /* the same street with a unit number added stays */
