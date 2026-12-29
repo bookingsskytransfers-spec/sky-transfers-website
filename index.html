@@ -1253,6 +1253,8 @@
       <div><label for="bf-sign">Name on the greet sign (optional)</label><input id="bf-sign" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Leave blank to show the passenger's name" aria-describedby="bf-sign-hint"><p class="hint" id="bf-sign-hint" style="margin:5px 0 0">For airport and cruise pick-ups, your chauffeur waits with a sign showing this name.</p></div>
       <div><label for="bf-notes">Notes (optional)</label><textarea id="bf-notes" rows="2" placeholder="Golf bags, prams, oversize items, special requests&hellip;"></textarea></div>
       <button class="cta" type="button" id="pay-btn" hidden style="margin-bottom:10px">Pay securely &amp; confirm now</button>
+      <div class="notice err" id="pay-again" role="status" hidden style="margin:0 0 10px">Your booking details changed while payment was opening, so we stopped. Please check them and press Pay again.</div>
+      <div class="notice err" id="sent-changed" role="status" hidden style="margin:0 0 10px">You changed the booking after sending your request, so we don&rsquo;t have the new details yet. Press the request button below to send them.</div>
       <button class="cta" type="submit" id="submit-btn">Request this booking</button>
       <div class="notice confirm" id="auto-ok" hidden style="margin-top:14px">
         <b>Booking request sent!</b> A copy is on its way to your email, and our team has your
@@ -1862,15 +1864,28 @@ function getRatesFor(pu, dro, puAddr, droAddr, ret){
   return {km:true};
 }
 
-function refresh(){
-  var qc = $("quote-card"), cc = $("custom-card"), bc = $("book-card");
-  state.vehicle = null; state.price = null;
+/* The route or its stops changed, so this is another trip: nothing has been
+   sent for it yet. A reply still on its way for the old trip sees that its
+   number is no longer the current one and leaves the page alone (29 Dec 2026). */
+var tripNo = 0, holds = 0;
+function newTrip(){
+  tripNo++;
+  state.vehicle = null; state.price = null; state.sentVehicle = null;
   $("req-panel").hidden = true;
   $("auto-ok").hidden = true;
+  forgetSent();
   var sb = $("submit-btn");
-  sb.disabled = false; state.sentVehicle = null; lockPax(false);
-  syncTrailer();
+  sb.disabled = false;
   sb.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
+  payReady();
+  holds = 0; lockPax(false);
+}
+function payReady(){ var pb = $("pay-btn"); $("pay-again").hidden = true; pb.disabled = false; pb.textContent = "Pay securely & confirm now"; }
+
+function refresh(){
+  var qc = $("quote-card"), cc = $("custom-card"), bc = $("book-card");
+  newTrip();
+  syncTrailer();
   state.p2p = null; state.kmq = null;
   state.lastRates = null; state.stopX = null; state.stopExtra = 0;
   p2pSeq++; stopsSeq++;                       /* any quote still in flight is stale */
@@ -2091,7 +2106,10 @@ function quoteStops(rates, key){
 function stopsChanged(){
   stopsSeq++;
   if (!state.lastRates || state.hourly) return;
-  state.vehicle = null; state.price = null; state.stopExtra = 0;
+  /* the return leg never got its price: there is nothing to add the stops to, so ask again */
+  if (state.ret.failed) { refresh(); return; }
+  newTrip();
+  state.stopExtra = 0;
   $("custom-card").hidden = true; $("book-card").hidden = true; $("quote-card").hidden = false;
   renderGrid(state.lastRates);
 }
@@ -2198,6 +2216,7 @@ function renderGrid(rates){
       }
       $("custom-card").hidden = true;
       if (pnote) { pnote.textContent = state.partyNote; pnote.classList.remove("why"); }    /* a "too small" line has done its job */
+      if (state.vehicle !== v.name) $("req-panel").hidden = true;    /* it names the other vehicle */
       state.vehicle = v.name; state.price = res.rates[i]; state.stopExtra = sx || 0;
       state.retPrice = rr ? rr[i] : null;
       track("select_vehicle", withRetRoute({vehicle: v.name, value: res.rates[i], currency: "AUD",
@@ -2213,9 +2232,11 @@ function renderGrid(rates){
         sb0.disabled = false; state.sentVehicle = null; $("auto-ok").hidden = true;
         sb0.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
       }
+      if (state.sentBody && state.sentBody.vehicle !== v.name) forgetSent();
       syncPayChoice();
       syncAddr();
       syncRetAddr();
+      sentCheck();
       $("book-card").hidden = false;
       $("book-card").scrollIntoView({behavior:"smooth", block:"start"});
     });
@@ -2295,9 +2316,34 @@ function drawParty(){
    cruise terminal) needs no street address, so its box hides and is not
    required; by the hour has no drop-off. When an end was chosen as a street
    address in step one it is carried down so the customer is not asked to type
-   it twice - but only into a blank box or one this put there, so a hand-typed
-   address is never overwritten. */
+   it twice. An address belongs to the place it was given for (30 Dec 2026):
+   choose another place and the old street goes, so a driver is never sent to
+   it. A hand-typed address stays while its place does, or if it already names
+   the new one. */
 function hubPlace(p){ return p === OOL || p === BNE || p === CRUISE; }
+function fillAddr(el, place, want){
+  if (!place) return;                         /* half-way through choosing: leave it */
+  var key = place + "|" + want, was = el.dataset.place || "", text = el.value;
+  var has = function(s, then){ return !!s && new RegExp("(^|[^A-Za-z0-9])" + String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + then, "i").test(text); };
+  /* a suburb, not a street called after one: "Nerang QLD", never "Nerang Street" */
+  var names = function(p){ return [p].concat(ALSO_TYPED[p] || []).some(function(n){ return has(n, "(?=\\s*(?:$|[,.]|(?:qld|nsw|queensland|australia)\\b|\\d{4}\\b))"); }); };
+  var ours = !el.value || el.value === el.dataset.autofill;
+  var moved = el.dataset.key !== undefined && el.dataset.key !== key && (sameName(place, was)
+    ? !!want && !has(want.split(",")[0], "(?![A-Za-z0-9])")      /* the same street with a unit number added stays */
+    : !!want || !names(place) || (place.toLowerCase().indexOf(was.toLowerCase()) === -1 && names(was)));
+  if (ours || moved) { el.value = want; el.dataset.autofill = want; }
+  el.dataset.key = key; el.dataset.place = place;
+}
+/* pick-up and drop-off swapped: each address goes with its place */
+function swapAddr(){
+  var a = $("bf-pu-addr"), b = $("bf-do-addr"), v = a.value;
+  a.value = b.value; b.value = v;
+  ["autofill", "key", "place"].forEach(function(k){
+    var x = a.dataset[k], y = b.dataset[k];
+    if (y === undefined) delete a.dataset[k]; else a.dataset[k] = y;
+    if (x === undefined) delete b.dataset[k]; else b.dataset[k] = x;
+  });
+}
 function syncAddr(){
   [["pu", state.pu, state.puAddr, false], ["do", state.dro, state.droAddr, !!state.hourly]].forEach(function(e){
     var wrap = $("bf-" + e[0] + "-addr-wrap"), el = $("bf-" + e[0] + "-addr");
@@ -2306,8 +2352,7 @@ function syncAddr(){
     wrap.hidden = off;
     el.required = !off;
     if (off) return;
-    var want = e[2] || "";
-    if (want && (!el.value || el.value === el.dataset.autofill)) { el.value = want; el.dataset.autofill = want; }
+    fillAddr(el, e[1], e[2] || "");
   });
   var row = $("bf-addr-row"), a = $("bf-pu-addr-wrap"), d = $("bf-do-addr-wrap");
   if (row) row.hidden = a.hidden && d.hidden;
@@ -2438,8 +2483,7 @@ function syncRetAddr(){
     wrap.hidden = off;
     el.required = !off;
     if (off) return;
-    var want = e[2] || "";
-    if (!el.value || el.value === el.dataset.autofill) { el.value = want; el.dataset.autofill = want; }
+    fillAddr(el, e[1], e[2] || "");
   });
   var row = $("bf-raddr-row"), a = $("bf-rpu-addr-wrap"), d = $("bf-rdo-addr-wrap");
   if (!row || !a || !d) return;
@@ -2487,7 +2531,7 @@ function clearRetRoute(){
   state.rpu = state.rdro = state.rpuAddr = state.rdroAddr = state.rpuLoc = state.rdroLoc = null;
   state.rpuFollow = state.rdroFollow = false;
   ["rpu", "rdo", "bf-rpu-addr", "bf-rdo-addr"].forEach(function(id){
-    var el = $(id); if (el) { el.value = ""; el.dataset.autofill = ""; }
+    var el = $(id); if (el) { el.value = ""; el.dataset.autofill = ""; delete el.dataset.key; delete el.dataset.place; }
     var n = document.getElementById(id + "-note"); if (n) n.remove();
   });
   showRetDiff();
@@ -2576,6 +2620,7 @@ function followRet(){
         $("req-panel").hidden = true;           /* its text carries the old count */
         if (state.sentVehicle) reopenSend();    /* already sent: let the new count be sent */
         updateTotal();
+        sentCheck();
       } else dropPick(i < VEHICLES.length ? tooSmallMsg(i, n) : "");
     });
   }
@@ -2606,12 +2651,20 @@ function followRet(){
   if (bp) bp.addEventListener("change", function(){ apply(num(bp, inp)); });
 })();
 
-attachAC("pu", "pu-list", function(p, addr, loc, unlisted){ state.pu = p; state.puAddr = addr || null; state.puLoc = loc || null; state.puUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
-attachAC("do", "do-list", function(p, addr, loc, unlisted){ state.dro = p; state.droAddr = addr || null; state.droLoc = loc || null; state.droUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
+/* The place already in the box picked again, with its prices on screen: nothing
+   changed, so the chosen vehicle and the form stay. With no prices up (a quote
+   that failed) picking it again still tries again. */
+function samePick(p, addr, loc, was, wasAddr, wasLoc){
+  if (!p || p !== was || (addr || null) !== (wasAddr || null)) return false;
+  if (loc && wasLoc ? loc.lat !== wasLoc.lat || loc.lng !== wasLoc.lng : loc || wasLoc) return false;
+  return !$("quote-card").hidden && !!$("veh-grid").firstChild && !state.ret.failed;
+}
+attachAC("pu", "pu-list", function(p, addr, loc, unlisted){ if (samePick(p, addr, loc, state.pu, state.puAddr, state.puLoc)) return; state.pu = p; state.puAddr = addr || null; state.puLoc = loc || null; state.puUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
+attachAC("do", "do-list", function(p, addr, loc, unlisted){ if (samePick(p, addr, loc, state.dro, state.droAddr, state.droLoc)) return; state.dro = p; state.droAddr = addr || null; state.droLoc = loc || null; state.droUnlisted = !!unlisted; syncAddr(); followRet(); refresh(); });
 /* The return leg's own ends (a return from a different address): the same
    list and Google search as the outbound. Touching one stops it following. */
-attachAC("rpu", "rpu-list", function(p, addr, loc){ state.rpu = p; state.rpuAddr = addr || null; state.rpuLoc = loc || null; state.rpuFollow = false; syncRetAddr(); refresh(); });
-attachAC("rdo", "rdo-list", function(p, addr, loc){ state.rdro = p; state.rdroAddr = addr || null; state.rdroLoc = loc || null; state.rdroFollow = false; syncRetAddr(); refresh(); });
+attachAC("rpu", "rpu-list", function(p, addr, loc){ if (samePick(p, addr, loc, state.rpu, state.rpuAddr, state.rpuLoc)) { state.rpuFollow = false; return; } state.rpu = p; state.rpuAddr = addr || null; state.rpuLoc = loc || null; state.rpuFollow = false; syncRetAddr(); refresh(); });
+attachAC("rdo", "rdo-list", function(p, addr, loc){ if (samePick(p, addr, loc, state.rdro, state.rdroAddr, state.rdroLoc)) { state.rdroFollow = false; return; } state.rdro = p; state.rdroAddr = addr || null; state.rdroLoc = loc || null; state.rdroFollow = false; syncRetAddr(); refresh(); });
 $("rdiff").addEventListener("change", function(){
   if (this.checked) fillRetReverse(); else clearRetRoute();
   showRetDiff();
@@ -2630,6 +2683,8 @@ $("rdiff").addEventListener("change", function(){
       s = { suburb: p, address: addr || (p + ", QLD, Australia") };
       if (loc && typeof loc.lat === "number" && typeof loc.lng === "number") { s.lat = loc.lat; s.lng = loc.lng; }
     }
+    var was = state.stops[n - 1];
+    if (s && was && samePick(s.suburb, s.address, typeof s.lat === "number" ? s : null, was.suburb, was.address, typeof was.lat === "number" ? was : null)) return;
     state.stops[n - 1] = s;
     stopsChanged();
   });
@@ -2644,10 +2699,13 @@ Array.prototype.forEach.call(document.querySelectorAll(".stop-x"), function(btn)
   btn.addEventListener("click", function(){
     var n = parseInt(btn.getAttribute("data-stop"), 10), last = state.stopsShown;
     if (!n || n > last) return;
+    /* an empty box taken away again changes no price */
+    var empty = !state.stops[n - 1] && !stopInput(n).value.trim() && !pendingStop();
     for (var k = n; k < last; k++) { state.stops[k - 1] = state.stops[k]; stopInput(k).value = stopInput(k + 1).value; }
     state.stops[last - 1] = null; stopInput(last).value = "";
     for (var m = 1; m <= 3; m++) { var nt = document.getElementById("stop" + m + "-note"); if (nt) nt.remove(); }
-    state.stopsShown = last - 1; showStops(); stopsChanged();
+    state.stopsShown = last - 1; showStops();
+    if (!empty) stopsChanged();
   });
 });
 
@@ -2718,6 +2776,7 @@ $("swap").addEventListener("click", function(){
   var ta = state.puAddr; state.puAddr = state.droAddr; state.droAddr = ta;
   var tl = state.puLoc; state.puLoc = state.droLoc; state.droLoc = tl;
   var tu = state.puUnlisted; state.puUnlisted = state.droUnlisted; state.droUnlisted = tu;
+  swapAddr();
   /* The way back passes the same stops in the opposite order. */
   var ps = [], vs = [], n;
   for (n = 1; n <= state.stopsShown; n++) { ps.push(state.stops[n - 1]); vs.push(stopInput(n).value); }
@@ -2818,6 +2877,7 @@ function syncPayChoice(){
   if (PAY_NOTE_USUAL == null) PAY_NOTE_USUAL = pn.textContent;
   var ro = !!REQUEST_ONLY[state.vehicle];
   pb.hidden = ro;
+  if (ro) $("pay-again").hidden = true;
   sb.classList.toggle("ghost", !ro);
   if (!sb.disabled) sb.textContent = ro ? "Request this first class booking" : "Request booking — pay later";
   pn.textContent = ro
@@ -3146,13 +3206,30 @@ function seatsParty(){
 function lockPax(on){
   ["bf-pax", "qc-pax", "qc-pax-down", "qc-pax-up"].forEach(function(id){ $(id).disabled = on; });
 }
+/* A request and a payment can both be on their way: free at the last answer. */
+function holdPax(){ holds++; lockPax(true); }
+function freePax(){ holds = Math.max(0, holds - 1); if (!holds) lockPax(false); }
 lockPax(false);                                 /* a reload can bring a locked box back */
 /* Back from the payment page to the page as it was left: open for business. */
 window.addEventListener("pageshow", function(e){
   if(!e.persisted) return;
-  lockPax(false);
-  $("pay-btn").disabled = false; $("pay-btn").textContent = "Pay securely & confirm now";
+  holds = 0; lockPax(false);
+  payReady();
 });
+/* What the office last got for the trip on screen (29 Dec 2026). Change
+   anything after sending - the date above all - and the page stops saying
+   "sent", says why, and gives the button back; put it back and it says sent. */
+var sends = 0;                                  /* times the request button has sent */
+function forgetSent(){ state.sentBody = null; $("sent-changed").hidden = true; }
+function sentCheck(){
+  var got = state.sentBody, sb = $("submit-btn");
+  if (!got || state.vehicle !== got.vehicle) return;
+  var same = JSON.stringify(bookingPayload()) === got.was;
+  $("auto-ok").hidden = !same; $("sent-changed").hidden = same;
+  sb.disabled = same; state.sentVehicle = same ? got.vehicle : null;
+  if (same) { sb.textContent = "Request sent ✓"; $("req-panel").hidden = true; } else syncPayChoice();
+}
+["input", "change"].forEach(function(ev){ $("book-form").addEventListener(ev, sentCheck); });
 $("book-form").addEventListener("submit", function(e){
   e.preventDefault();
   if(!state.vehicle || !seatsParty()) return;
@@ -3161,28 +3238,43 @@ $("book-form").addEventListener("submit", function(e){
   if(SERVER_URL){
     /* sent / sentValue: what the request was sent for - the guest may pick
        another vehicle before the reply lands */
-    var btn = $("submit-btn"), orig = btn.textContent, sent = state.vehicle, sentValue = currentTotal(), sentRet = !!retChosen();
-    btn.disabled = true; btn.textContent = "Sending…"; lockPax(true);
-    postJSON("/request-booking", bookingPayload()).then(function(res){
-      lockPax(false);
+    var btn = $("submit-btn"), orig = btn.textContent, sent = state.vehicle, sentValue = currentTotal();
+    var trip = tripNo, sentTrip = withRetRoute({route: state.pu + " -> " + state.dro}, !!retChosen());
+    var body = bookingPayload(), was = JSON.stringify(body), before = state.sentBody;
+    /* each request is its own booking at the office: say which one came first */
+    if (before) body.notes = [body.notes, "Sent after request " + before.ref + " for " + before.when + ". Please check whether it replaces that one."].filter(Boolean).join("\n");
+    forgetSent(); sends++;
+    btn.disabled = true; btn.textContent = "Sending…"; $("pay-again").hidden = true; holdPax();
+    postJSON("/request-booking", body).then(function(res){
       if(res.ok && res.data && res.data.ok){
+        var said = {value: sentValue, currency: "AUD", vehicle: sent, route: sentTrip.route};
+        if (sentTrip.return_route) said.return_route = sentTrip.return_route;
+        track(before ? "booking_request_updated" : "booking_request", said);    /* a correction is not a second conversion */
+        /* that was the trip before this one - unless the guest is back on exactly what was sent */
+        if (trip === tripNo) freePax();
+        else if (!state.vehicle || btn.disabled || JSON.stringify(bookingPayload()) !== was) return;
         state.sentVehicle = sent;
-        track("booking_request", withRetRoute({value: sentValue, currency: "AUD",
-          vehicle: sent, route: state.pu + " -> " + state.dro}, sentRet));
         if (state.vehicle && state.vehicle !== sent) {
           /* another vehicle was chosen while sending: the same as choosing it after the reply */
           btn.disabled = false; btn.textContent = orig; state.sentVehicle = null;
           syncPayChoice();
         } else {
-          btn.textContent = "Request sent ✓";
-          $("auto-ok").hidden = false;
-          $("auto-ok").scrollIntoView({behavior:"smooth", block:"nearest"});
+          $("req-panel").hidden = true;         /* it went through: nothing left to send by hand */
+          state.sentBody = {was: was, vehicle: sent, ref: res.data.ref || "", when: body.date + " " + body.time};
+          sentCheck();                          /* something may have changed while it was on its way */
+          if (!$("auto-ok").hidden) $("auto-ok").scrollIntoView({behavior:"smooth", block:"nearest"});
         }
       } else { throw new Error(res.data && res.data.error); }
     }).catch(function(err){
-      lockPax(false);
-      btn.disabled = false; btn.textContent = orig; syncPayChoice();
       track("request_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
+      /* as above: another trip is none of its business, the same trip again is */
+      if (trip === tripNo) freePax();
+      else if (!state.vehicle || btn.disabled || JSON.stringify(bookingPayload()) !== was) return;
+      btn.disabled = false; btn.textContent = orig; syncPayChoice();
+      if (before && state.vehicle === before.vehicle) {
+        state.sentBody = before;
+        if (JSON.stringify(bookingPayload()) === before.was) { sentCheck(); return; }    /* put back to what the office has */
+      }
       showRequestPanel("We couldn’t reach our booking system just now — send us these details instead and we’ll confirm shortly.");
     });
     return;
@@ -3265,8 +3357,9 @@ $("pay-btn").addEventListener("click", function(){
   if(!refreshLeadTime()){ leadBlocked("tried_to_book"); $("lead-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
   if(window.__checkReturn && !window.__checkReturn()){ $("ret-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
   if(!state.vehicle || !SERVER_URL || !seatsParty()) return;
-  var btn = $("pay-btn");
-  btn.disabled = true; btn.textContent = "Opening secure payment…"; lockPax(true);
+  var btn = $("pay-btn"), trip = tripNo, paying = state.vehicle, body = bookingPayload(), was = JSON.stringify(body);
+  var asked = sends;                            /* a request sent after this makes "press Pay again" wrong */
+  btn.disabled = true; btn.textContent = "Opening secure payment…"; $("pay-again").hidden = true; holdPax();
   /* Fired before the request, not after it. begin_checkout only happens once
      Stripe has handed back a URL, so without this a guest who clicks Pay and
      gets nothing is indistinguishable in GA4 from one who never clicked at all.
@@ -3274,30 +3367,43 @@ $("pay-btn").addEventListener("click", function(){
      ADS_CONVERSIONS, so it creates no Ads conversion. */
   track("checkout_attempt", withRetRoute({value: currentTotal(), currency: "AUD",
     vehicle: state.vehicle, route: state.pu + " -> " + state.dro}, !!retChosen()));
-  postJSON("/create-checkout", bookingPayload()).then(function(res){
+  postJSON("/create-checkout", body).then(function(res){
+    if (trip !== tripNo) return;                /* never take a guest to pay for the trip before this one */
     if(res.ok && res.data && res.data.url){
+      /* nor for another vehicle, date or number of seats: Pay is ready again for what is on screen */
+      if (JSON.stringify(bookingPayload()) !== was) { freePax(); payReady(); $("pay-again").hidden = $("pay-btn").hidden || sends !== asked; return; }
       track("begin_checkout", withRetRoute({value: currentTotal(), currency: "AUD",
         vehicle: state.vehicle, route: state.pu + " -> " + state.dro}, !!retChosen()));
       location.href = res.data.url;
     }
     else { throw new Error(res.data && res.data.error); }
   }).catch(function(err){
-    lockPax(false);
-    btn.disabled = false; btn.textContent = "Pay securely & confirm now";
     /* Server error text, or "timeout after 15s" - never anything the guest
        typed. Capped so a long stack trace cannot become the dimension value. */
     track("checkout_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
+    if (trip !== tripNo) return;
+    freePax(); payReady();
+    if (state.vehicle !== paying) return;       /* it was not this vehicle that failed */
     showRequestPanel("Card payment is unavailable right now — send us these details instead and we’ll confirm with a payment link.");
   });
 });
 
-function showRequestPanel(msg){
+function fillRequest(){
   var req = buildRequest();
-  if(msg) $("req-msg").textContent = msg;
   $("req-text").value = req.body;
   $("mail-link").href = "mailto:" + BOOK_EMAIL +
     "?subject=" + encodeURIComponent(req.subject) +
     "&body=" + encodeURIComponent(req.body);
+}
+/* While the details are up they follow the form: a seat, a trailer or a new
+   date changes what the guest would send us, and the total with it. */
+["input", "change"].forEach(function(ev){
+  $("book-form").addEventListener(ev, function(){ if (!$("req-panel").hidden && state.vehicle) fillRequest(); });
+});
+function showRequestPanel(msg){
+  if (!state.vehicle) return;                   /* no trip on screen to send */
+  if(msg) $("req-msg").textContent = msg;
+  fillRequest();
   var panel = $("req-panel");
   panel.hidden = false;
   panel.scrollIntoView({behavior:"smooth", block:"nearest"});
@@ -3645,8 +3751,8 @@ window.initGPlaces = function(){
           var label = p.formatted_address || "";
           if(p.name && label.indexOf(p.name) !== 0) label = p.name + ", " + label;
           if(label) el.value = label;
-          /* a return box decides whether the return route differs, so the total is redrawn */
-          if(label && id.indexOf("bf-r") === 0) el.dispatchEvent(new Event("input"));
+          /* the total (a return box can change the route) and the sent note follow the address */
+          if(label) el.dispatchEvent(new Event("input", {bubbles: true}));
         }
       });
     });
