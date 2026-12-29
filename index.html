@@ -2323,10 +2323,14 @@ function drawParty(){
 function hubPlace(p){ return p === OOL || p === BNE || p === CRUISE; }
 function fillAddr(el, place, want){
   if (!place) return;                         /* half-way through choosing: leave it */
-  var key = place + "|" + want, was = el.dataset.place || "", text = el.value.toLowerCase();
-  var names = function(p){ return !!p && text.indexOf(p.toLowerCase()) !== -1; };
+  var key = place + "|" + want, was = el.dataset.place || "", text = el.value;
+  var has = function(s, then){ return !!s && new RegExp("(^|[^A-Za-z0-9])" + String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + then, "i").test(text); };
+  /* a suburb, not a street called after one: "Nerang QLD", never "Nerang Street" */
+  var names = function(p){ return [p].concat(ALSO_TYPED[p] || []).some(function(n){ return has(n, "(?=\\s*(?:$|[,.]|(?:qld|nsw|queensland|australia)\\b|\\d{4}\\b))"); }); };
   var ours = !el.value || el.value === el.dataset.autofill;
-  var moved = el.dataset.key !== undefined && el.dataset.key !== key && (want || !names(place) || (was !== place && names(was)));
+  var moved = el.dataset.key !== undefined && el.dataset.key !== key && (sameName(place, was)
+    ? !!want && !has(want.split(",")[0], "(?![A-Za-z0-9])")      /* the same street with a unit number added stays */
+    : !!want || !names(place) || (place.toLowerCase().indexOf(was.toLowerCase()) === -1 && names(was)));
   if (ours || moved) { el.value = want; el.dataset.autofill = want; }
   el.dataset.key = key; el.dataset.place = place;
 }
@@ -3215,6 +3219,7 @@ window.addEventListener("pageshow", function(e){
 /* What the office last got for the trip on screen (29 Dec 2026). Change
    anything after sending - the date above all - and the page stops saying
    "sent", says why, and gives the button back; put it back and it says sent. */
+var sends = 0;                                  /* times the request button has sent */
 function forgetSent(){ state.sentBody = null; $("sent-changed").hidden = true; }
 function sentCheck(){
   var got = state.sentBody, sb = $("submit-btn");
@@ -3222,7 +3227,7 @@ function sentCheck(){
   var same = JSON.stringify(bookingPayload()) === got.was;
   $("auto-ok").hidden = !same; $("sent-changed").hidden = same;
   sb.disabled = same; state.sentVehicle = same ? got.vehicle : null;
-  if (same) sb.textContent = "Request sent ✓"; else syncPayChoice();
+  if (same) { sb.textContent = "Request sent ✓"; $("req-panel").hidden = true; } else syncPayChoice();
 }
 ["input", "change"].forEach(function(ev){ $("book-form").addEventListener(ev, sentCheck); });
 $("book-form").addEventListener("submit", function(e){
@@ -3237,8 +3242,8 @@ $("book-form").addEventListener("submit", function(e){
     var trip = tripNo, sentTrip = withRetRoute({route: state.pu + " -> " + state.dro}, !!retChosen());
     var body = bookingPayload(), was = JSON.stringify(body), before = state.sentBody;
     /* each request is its own booking at the office: say which one came first */
-    if (before) body.notes = [body.notes, "Sent after request " + before.ref + " for " + before.when + ". Please check whether it replaces that one."].filter(Boolean).join(" ");
-    forgetSent();
+    if (before) body.notes = [body.notes, "Sent after request " + before.ref + " for " + before.when + ". Please check whether it replaces that one."].filter(Boolean).join("\n");
+    forgetSent(); sends++;
     btn.disabled = true; btn.textContent = "Sending…"; $("pay-again").hidden = true; holdPax();
     postJSON("/request-booking", body).then(function(res){
       if(res.ok && res.data && res.data.ok){
@@ -3262,10 +3267,14 @@ $("book-form").addEventListener("submit", function(e){
       } else { throw new Error(res.data && res.data.error); }
     }).catch(function(err){
       track("request_failed", {reason: String((err && err.message) || err || "unknown").slice(0, 100)});
-      if (trip !== tripNo) return;
-      freePax();
+      /* as above: another trip is none of its business, the same trip again is */
+      if (trip === tripNo) freePax();
+      else if (!state.vehicle || btn.disabled || JSON.stringify(bookingPayload()) !== was) return;
       btn.disabled = false; btn.textContent = orig; syncPayChoice();
-      if (before && state.vehicle === before.vehicle) state.sentBody = before;
+      if (before && state.vehicle === before.vehicle) {
+        state.sentBody = before;
+        if (JSON.stringify(bookingPayload()) === before.was) { sentCheck(); return; }    /* put back to what the office has */
+      }
       showRequestPanel("We couldn’t reach our booking system just now — send us these details instead and we’ll confirm shortly.");
     });
     return;
@@ -3349,6 +3358,7 @@ $("pay-btn").addEventListener("click", function(){
   if(window.__checkReturn && !window.__checkReturn()){ $("ret-warn").scrollIntoView({behavior:"smooth", block:"center"}); return; }
   if(!state.vehicle || !SERVER_URL || !seatsParty()) return;
   var btn = $("pay-btn"), trip = tripNo, paying = state.vehicle, body = bookingPayload(), was = JSON.stringify(body);
+  var asked = sends;                            /* a request sent after this makes "press Pay again" wrong */
   btn.disabled = true; btn.textContent = "Opening secure payment…"; $("pay-again").hidden = true; holdPax();
   /* Fired before the request, not after it. begin_checkout only happens once
      Stripe has handed back a URL, so without this a guest who clicks Pay and
@@ -3361,7 +3371,7 @@ $("pay-btn").addEventListener("click", function(){
     if (trip !== tripNo) return;                /* never take a guest to pay for the trip before this one */
     if(res.ok && res.data && res.data.url){
       /* nor for another vehicle, date or number of seats: Pay is ready again for what is on screen */
-      if (JSON.stringify(bookingPayload()) !== was) { freePax(); payReady(); $("pay-again").hidden = $("pay-btn").hidden || $("submit-btn").disabled; return; }
+      if (JSON.stringify(bookingPayload()) !== was) { freePax(); payReady(); $("pay-again").hidden = $("pay-btn").hidden || sends !== asked; return; }
       track("begin_checkout", withRetRoute({value: currentTotal(), currency: "AUD",
         vehicle: state.vehicle, route: state.pu + " -> " + state.dro}, !!retChosen()));
       location.href = res.data.url;
@@ -3741,8 +3751,8 @@ window.initGPlaces = function(){
           var label = p.formatted_address || "";
           if(p.name && label.indexOf(p.name) !== 0) label = p.name + ", " + label;
           if(label) el.value = label;
-          /* a return box decides whether the return route differs, so the total is redrawn */
-          if(label && id.indexOf("bf-r") === 0) el.dispatchEvent(new Event("input"));
+          /* the total (a return box can change the route) and the sent note follow the address */
+          if(label) el.dispatchEvent(new Event("input", {bubbles: true}));
         }
       });
     });
