@@ -134,7 +134,7 @@
       li.className = i < at || (d.step === "done" && i <= at) ? "done" : i === at ? "now" : "";
     });
     $("when").innerHTML = "";
-    $("when").appendChild(document.createTextNode(d.time));
+    $("when").appendChild(document.createTextNode(d.time + (d.clock ? " " + d.clock : "")));
     var sm = document.createElement("small"); sm.textContent = d.day + (d.flight ? " · flight " + d.flight : "") + (d.isReturn ? (d.leg === "ret" ? " · return leg" : " · outbound leg") : "");
     $("when").appendChild(sm);
     $("from").textContent = d.from;

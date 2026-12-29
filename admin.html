@@ -66,6 +66,9 @@
     background:var(--ground);color:var(--text);font:inherit;font-size:15px}
   input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px}
   .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px}
+  .nb-price.need input{border-color:var(--warn);box-shadow:0 0 0 3px var(--warn-bg)}
+  .nb-price.need p{color:var(--ink);font-weight:600}
+  @media (max-width:700px){ .nb-price p,#nb-clock-wrap p,#nb-rclock-wrap p{grid-column:auto !important} }
   .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
   .field{margin-bottom:12px}
   @media (max-width:700px){ .row3,.row2{grid-template-columns:1fr} }
@@ -542,17 +545,19 @@
       <p class="muted" style="margin:0 0 12px">
         Priced exactly as the website prices it &mdash; airport fares from the table, any other two
         suburbs on road distance. For a job with no online price (the 18-seater, a charter, a special
-        rate) type the agreed total in the override box. The guest gets the same branded confirmation
+        rate, or a trip in Sydney, Melbourne or anywhere else) type the agreed total in the price override box. The guest gets the same branded confirmation
         and PDF the website sends.
       </p>
       <datalist id="nb-places"></datalist>
+      <!-- the same list, then airports and cities outside our area (no website price) -->
+      <datalist id="nb-places-all"></datalist>
       <p style="margin:0 0 10px">
         <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer;margin-right:22px"><input type="radio" name="nb-kind" value="transfer" checked> Transfer (A to B)</label>
         <label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="radio" name="nb-kind" value="hourly"> By the hour / charter (vehicle held for set hours, as directed)</label>
       </p>
       <div class="row3" style="margin-bottom:10px">
-        <div><label for="nb-pickup">Pick-up (suburb or airport &mdash; choose from the list)</label><input id="nb-pickup" list="nb-places" placeholder="Start typing a suburb…" autocomplete="off"></div>
-        <div id="nb-dropoff-wrap"><label for="nb-dropoff">Drop-off (suburb or airport &mdash; choose from the list)</label><input id="nb-dropoff" list="nb-places" placeholder="Start typing a suburb…" autocomplete="off"></div>
+        <div><label for="nb-pickup">Pick-up (choose from the list, or type any place)</label><input id="nb-pickup" list="nb-places-all" placeholder="Suburb, airport or city…" autocomplete="off"></div>
+        <div id="nb-dropoff-wrap"><label for="nb-dropoff">Drop-off (choose from the list, or type any place)</label><input id="nb-dropoff" list="nb-places-all" placeholder="Suburb, airport or city…" autocomplete="off"></div>
         <div id="nb-hours-wrap" hidden><label for="nb-hours">Hours booked</label><select id="nb-hours"></select></div>
         <div><label for="nb-vehicle">Vehicle</label><select id="nb-vehicle"></select></div>
       </div>
@@ -561,10 +566,22 @@
         type the agreed total in the override box. Over 6 hours the guest's confirmation and payment link say <b>Charter &mdash; N hours as directed</b>.
         Put the itinerary in Notes.
       </p>
+      <!-- The price sits with the route (29 Dec 2026): it was at the foot of the
+           form, and a trip we have no price for was refused until it was found. -->
+      <div class="row3 nb-price" id="nb-price-row" style="margin-bottom:10px">
+        <div><label for="nb-override">Price override: total for the whole job $</label>
+          <input id="nb-override" type="number" min="1" step="1" placeholder="blank = website price"></div>
+        <p class="muted" id="nb-price-note" aria-live="polite" style="grid-column:span 2;margin:0;align-self:center"></p>
+      </div>
       <div class="row3" style="margin-bottom:10px">
         <div><label for="nb-date">Pick-up date</label><input id="nb-date" type="date"></div>
         <div><label for="nb-time">Pick-up time</label><input id="nb-time" type="time"></div>
         <div><label for="nb-flight">Flight (optional)</label><input id="nb-flight" placeholder="JQ431" maxlength="40"></div>
+      </div>
+      <!-- whose clock the time is on: Queensland unless the pick-up is in another city -->
+      <div class="row3" id="nb-clock-wrap" hidden style="margin-bottom:10px">
+        <div><label for="nb-clock">Pick-up time is in</label><select id="nb-clock"></select></div>
+        <p class="muted" id="nb-clock-note" aria-live="polite" style="grid-column:span 2;margin:0;align-self:center"></p>
       </div>
       <p style="margin:0 0 10px" id="nb-return-wrap"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer">
         <input type="checkbox" id="nb-return"> Return trip (both legs, 10% off)</label></p>
@@ -573,13 +590,17 @@
         <div><label for="nb-rtime">Return pick-up time</label><input id="nb-rtime" type="time"></div>
         <div><label for="nb-rflight">Return flight (optional)</label><input id="nb-rflight" placeholder="JQ432" maxlength="40"></div>
       </div>
+      <div class="row3" id="nb-rclock-wrap" hidden style="margin-bottom:10px">
+        <div><label for="nb-rclock">Return pick-up time is in</label><select id="nb-rclock"></select></div>
+        <p class="muted" id="nb-rclock-note" aria-live="polite" style="grid-column:span 2;margin:0;align-self:center"></p>
+      </div>
       <p style="margin:0 0 10px" id="nb-rdiff-wrap" hidden><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer">
         <input type="checkbox" id="nb-rdiff"> Return from a different address</label>
         <span class="muted">&nbsp;(each leg priced on its own one-way fare, then 10% off the pair)</span></p>
       <div id="nb-rdiff-box" hidden>
       <div class="row2" style="margin-bottom:10px">
-        <div><label for="nb-rpickup">Return pick-up (suburb or airport &mdash; choose from the list)</label><input id="nb-rpickup" list="nb-places" placeholder="Start typing a suburb…" autocomplete="off"></div>
-        <div><label for="nb-rdropoff">Return drop-off (suburb or airport &mdash; choose from the list)</label><input id="nb-rdropoff" list="nb-places" placeholder="Start typing a suburb…" autocomplete="off"></div>
+        <div><label for="nb-rpickup">Return pick-up (choose from the list, or type any place)</label><input id="nb-rpickup" list="nb-places-all" placeholder="Suburb, airport or city…" autocomplete="off"></div>
+        <div><label for="nb-rdropoff">Return drop-off (choose from the list, or type any place)</label><input id="nb-rdropoff" list="nb-places-all" placeholder="Suburb, airport or city…" autocomplete="off"></div>
       </div>
       </div>
       <div class="row3" style="margin-bottom:10px">
@@ -615,9 +636,7 @@
       <div style="margin-bottom:10px"><label for="nb-sign">Name on the greet sign (optional)</label><input id="nb-sign" maxlength="50" autocomplete="off" spellcheck="false" placeholder="Leave blank to show the passenger's name"></div>
       <div style="margin-bottom:10px"><label for="nb-notes">Notes (optional)</label><input id="nb-notes" autocomplete="off"></div>
       <div class="row3" style="margin-bottom:12px">
-        <div><label for="nb-override">Override total $ (only if no online price, or a special rate)</label>
-          <input id="nb-override" type="number" min="1" step="1" placeholder="leave blank to use the website price"></div>
-        <div style="grid-column:span 2" id="nb-mode-wrap">
+        <div style="grid-column:1/-1" id="nb-mode-wrap">
           <label>Payment</label>
           <label style="display:block;cursor:pointer;margin:6px 0"><input type="radio" name="nb-mode" style="width:auto;margin:0 6px 0 0;vertical-align:middle" value="link" checked> Confirmed &mdash; email the guest a payment link (marks Paid when they pay)</label>
           <label style="display:block;cursor:pointer;margin:0 0 6px"><input type="radio" name="nb-mode" style="width:auto;margin:0 6px 0 0;vertical-align:middle" value="deposit"> Confirmed &mdash; email a link for a deposit of
@@ -1195,11 +1214,12 @@
          : s === "cancelled" ? "Cancelled"
          : s === "paid"      ? "Paid" : String(s || "");
   }
-  /* Hours from now to the pick-up, Brisbane time (UTC+10, no daylight saving). */
+  /* Hours from now to the pick-up, Brisbane time (UTC+10, no daylight saving);
+     pickupAhead: minutes another city's clock is ahead of ours. */
   function hoursOut(b){
     var d = b.dateText || String(b.date || "").slice(0, 10), t = String(b.time || "00:00").slice(0, 5);
     var ms = Date.parse(d + "T" + t + ":00+10:00");
-    return isNaN(ms) ? null : (ms - Date.now()) / 36e5;
+    return isNaN(ms) ? null : (ms - (b.pickupAhead || 0) * 6e4 - Date.now()) / 36e5;
   }
   /* The cancel panel opens at the foot of the booking's card; pressing Cancel
      again closes it. Terms: more than 24 hours out a full refund; within 24
@@ -1403,6 +1423,7 @@
       $("nb-return-wrap").hidden = hourly; $("nb-stops-wrap").hidden = hourly; $("nb-do-address-wrap").hidden = hourly;
       if (hourly) { ret.checked = false; $("nb-return-row").hidden = true; }
       showRdiff();
+      placesChanged();
     }
     [].forEach.call(document.querySelectorAll('input[name="nb-kind"]'), function(r){
       r.addEventListener("change", function(){ if (r.checked) setKind(r.value); });
@@ -1415,15 +1436,101 @@
       api("/admin/places").then(function(d){
         var dl = $("nb-places"); dl.innerHTML = "";
         (d.places || []).forEach(function(p){ var o = document.createElement("option"); o.value = p; dl.appendChild(o); });
+        var all = $("nb-places-all"); all.textContent = ""; listed = {};
+        (d.places || []).forEach(function(p){ listed[norm(p)] = p; });
+        (d.away || []).forEach(function(a){ away[norm(a.place)] = a.tz; });
+        (d.clocks || []).forEach(function(c){ if (c.city) cities[norm(c.city)] = c.tz; });
+        (d.places || []).concat((d.away || []).map(function(a){ return a.place; })).forEach(function(p){ var o = document.createElement("option"); o.value = p; all.appendChild(o); });
+        ["nb-clock", "nb-rclock"].forEach(function(id){
+          $(id).textContent = "";
+          (d.clocks ? [{ tz: "", label: "Please choose…" }].concat(d.clocks) : []).forEach(function(c){ var o = document.createElement("option"); o.value = c.tz; o.textContent = c.label; $(id).appendChild(o); });
+        });
+        placesChanged();
         var vs = $("nb-vehicle"); vs.innerHTML = "";
         (d.vehicles || []).forEach(function(v){ var o = document.createElement("option"); o.value = v; o.textContent = v; vs.appendChild(o); });
         show($("nb-msg"), "");
       }).catch(function(err){ show($("nb-msg"), "Could not load the suburb and vehicle lists: " + err.message + " Refresh the page and sign in again."); });
     };
+    /* ---- a trip outside our price list (29 Dec 2026) ----------------------
+       Any place can be booked with a typed price; the form says so once a
+       place is typed. "Pick-up time is in" is always on the form and what it
+       shows is what is saved. It stays on Queensland time for our own places,
+       sets itself for a plain city or airport name (Sydney Airport, Perth
+       CBD), and asks when it can't know. A choice made by hand stays until
+       that pick-up is changed. */
+    var listed = null, away = {}, cities = {}, askNow = false, askTimer = 0, HOME_TZ = "Australia/Brisbane";
+    var norm = function(v){ return String(v || "").replace(/\s+/g, " ").trim().toLowerCase(); };
+    function onList(p){ return !!(listed && listed[norm(p)]); }
+    var clocks = {
+      out: { sel: "nb-clock", note: "nb-clock-note", hand: null },
+      back: { sel: "nb-rclock", note: "nb-rclock-note", hand: null }
+    };
+    /* where that leg starts, and where it goes */
+    function legEnds(w){
+      var pu = nbVal("nb-pickup"), dr = nbKind() === "hourly" ? "" : nbVal("nb-dropoff");
+      return w === "out" ? [pu, dr] : rdiffOn() ? [nbVal("nb-rpickup"), nbVal("nb-rdropoff")] : [dr, pu];
+    }
+    /* a suggestion, or a city's name with nothing but airport words round it */
+    function cityTz(p){
+      return away[norm(p)] || cities[norm(p).replace(/\([a-z]{3}\)|\b(t\d|terminal \d|airport|domestic|international|cbd|city|nsw|vic|act|tas|sa|wa|nt)\b|[,.\-]/g, " ").replace(/\s+/g, " ").trim()] || "";
+    }
+    function clockFor(w){
+      var at = legEnds(w), z = onList(at[0]) ? "" : cityTz(at[0]);
+      if (!at[0] || z) return z || HOME_TZ;
+      var far = at[1] && !onList(at[1]) ? cityTz(at[1]) : "";
+      return onList(at[0]) && (!far || far === HOME_TZ) ? HOME_TZ : "";      /* "" = please choose */
+    }
+    function setClocks(){
+      if (!listed || $("nb-clock").options.length < 2) { $("nb-clock-wrap").hidden = $("nb-rclock-wrap").hidden = true; return; }
+      ["out", "back"].forEach(function(w){
+        var c = clocks[w], p = norm(legEnds(w)[0]);
+        if (c.hand && c.hand.place !== p) c.hand = null;
+        $(c.sel).value = c.hand ? c.hand.tz : clockFor(w);
+        clockNote(w);
+      });
+      $("nb-clock-wrap").hidden = false; $("nb-rclock-wrap").hidden = !ret.checked;
+    }
+    function clockNote(w){
+      var v = $(clocks[w].sel).value;
+      $(clocks[w].note).textContent = !v ? "Choose whose time this pick-up is in."
+        : v === HOME_TZ ? "" : "Type the time as it will be there. The confirmation says whose time it is.";
+    }
+    function unlisted(){
+      if (!listed) return [];
+      var ids = nbKind() === "hourly" ? [] : ["nb-pickup", "nb-dropoff"].concat(rdiffOn() ? ["nb-rpickup", "nb-rdropoff"] : []);
+      return ids.map(function(id){ return nbVal(id); }).filter(function(p){ return p && !onList(p); });
+    }
+    /* while a name is still being typed it is not "missing" yet: the request
+       for a price waits for a pause (askNow) */
+    function priceNote(){
+      var none = unlisted(), blank = !nbVal("nb-override"), need = none.length && blank && !amendRef && askNow;
+      var t = need
+        ? "\u201c" + none[0] + "\u201d is not on our price list. Type the price for the whole job, or choose a suburb from the list and put the street in the address box."
+        : none.length && blank && amendRef ? "Leave blank to keep the agreed price. If you change the route, vehicle or extras, type the new total for the whole job."
+        : none.length && !blank ? "This is the full amount the guest is charged. Nothing is added or taken off for a return, child seats, trailer or stops."
+        : "Leave blank to use the website price.";
+      $("nb-price-row").classList.toggle("need", !!need);
+      if ($("nb-price-note").textContent !== t) $("nb-price-note").textContent = t;
+    }
+    function placesChanged(){
+      setClocks();
+      askNow = false; priceNote(); clearTimeout(askTimer);
+      askTimer = setTimeout(function(){ askNow = true; priceNote(); }, 350);
+    }
+    ["nb-pickup", "nb-dropoff", "nb-rpickup", "nb-rdropoff"].forEach(function(id){
+      $(id).addEventListener("input", placesChanged); $(id).addEventListener("change", placesChanged);
+      /* leaving a place box puts our own spelling in it */
+      $(id).addEventListener("blur", function(){ var p = listed && listed[norm(this.value)]; if (p && this.value !== p) { if (this.getAttribute("data-auto") === this.value) this.setAttribute("data-auto", p); this.value = p; placesChanged(); } });
+    });
+    [ret, rdiff].forEach(function(x){ x.addEventListener("change", placesChanged); });
+    $("nb-override").addEventListener("input", priceNote);
+    ["out", "back"].forEach(function(w){
+      $(clocks[w].sel).addEventListener("change", function(){ clocks[w].hand = { place: norm(legEnds(w)[0]), tz: this.value }; clockNote(w); });
+    });
     var amendRef = null;
     var amendPaid = false;
     function setAmend(ref, b){
-      amendRef = ref;
+      amendRef = ref; priceNote();
       amendPaid = !!(b && b.status === "paid");
       $("nb-amend").hidden = !ref;
       $("nb-amend-ref").textContent = ref || "";
@@ -1477,6 +1584,11 @@
         $("nb-rpu-address").value = b.returnPickupAddress || ""; $("nb-rdo-address").value = b.returnDropoffAddress || "";
       }
       showRdiff();
+      /* the clock the booking was made on */
+      ["out", "back"].forEach(function(w){
+        clocks[w].hand = w === "back" && !hasRet ? null : { place: norm(legEnds(w)[0]), tz: (w === "out" ? b.pickupTz : b.returnTz) || HOME_TZ };
+      });
+      placesChanged();
       setAmend(b.ref, b);
       reveal(card); card.scrollIntoView({ behavior: "smooth", block: "start" });
     };
@@ -1505,6 +1617,20 @@
         if (!body.returnPickup || !body.returnDropoff) { show($("nb-msg"), "Choose where the return trip starts and ends, or untick 'Return from a different address'."); return; }
         if (body.returnPickup.toLowerCase() === body.returnDropoff.toLowerCase()) { show($("nb-msg"), "The return pick-up and drop-off are the same place."); return; }
       }
+      /* no price for that place and none typed: say so at the price box. An
+         amendment that leaves the route alone keeps its price, so the server
+         answers for those. */
+      var none = unlisted();
+      if (!amendRef && none.length && !body.overrideTotal) {
+        show($("nb-msg"), "\u201c" + none[0] + "\u201d is not on our price list. Type the price for the whole job in the price override box, or choose a suburb from the list.");
+        $("nb-override").focus(); return;
+      }
+      /* whose clock: exactly what the form shows */
+      if (!$("nb-clock-wrap").hidden) {
+        body.pickupTz = $("nb-clock").value; body.returnTz = ret.checked ? $("nb-rclock").value : "";
+        var ask = !body.pickupTz ? "nb-clock" : ret.checked && !body.returnTz ? "nb-rclock" : "";
+        if (ask) { show($("nb-msg"), ask === "nb-clock" ? "Choose whose time the pick-up is in." : "Choose whose time the return pick-up is in."); $(ask).focus(); return; }
+      }
       btn.disabled = true; show($("nb-msg"), "");
       var path = amendRef ? "/admin/web-booking/amend" : "/admin/web-booking/create";
       if (amendRef) { body.ref = amendRef; if (amendPaid) body.manualMoney = $("nb-manual").checked; }
@@ -1532,6 +1658,7 @@
         $("nb-return").checked = false; $("nb-return-row").hidden = true; $("nb-trailer").checked = false;
         clearRdiff();
         $("nb-pax").value = "2"; $("nb-seats").value = "0"; $("nb-deposit").value = "20";
+        clocks.out.hand = clocks.back.hand = null;
         setKind("transfer"); $("nb-hours").value = "8";
         loadWeb();
       }).catch(function(err){ show($("nb-msg"), err.message); })
@@ -1603,6 +1730,7 @@
           tr.setAttribute("data-ref", b.ref || "");
           var top = cardEl("div", "job-top");
           top.appendChild(cardEl("span", "job-time", (b.date ? shortDate(b.date) : "—") + (b.time ? " " + b.time : "")));
+          if (b.pickupClock) top.appendChild(cardEl("span", "chip", b.pickupClock + " · " + b.pickupQld));
           top.appendChild(cardEl("span", "st st-" + kind,
             (b.depositPct && b.status === "confirmed" ? "Confirmed, " + b.depositPct + "% deposit not paid"
              : b.status === "paid" && b.balance > 0 ? (b.depositPct ? "Deposit paid" : "Paid") + " · $" + Number(b.balance).toFixed(0) + " owing" + (b.balanceLinkUrl ? " (link sent)" : "")
@@ -1620,7 +1748,7 @@
             /* the way back: its date, the flight we meet (the one worth
                tracking) and where it really goes */
             tr.appendChild(cardEl("div", "job-ret", "↩ Back " + shortDate(b.returnDate)
-              + (b.returnTime ? " " + b.returnTime : "")
+              + (b.returnTime ? " " + b.returnTime : "") + (b.returnClock ? " (" + b.returnClock + ")" : "")
               + (b.returnFlight ? " · flight " + b.returnFlight : "")
               + ":  " + (b.returnPickup || b.dropoff || "?") + "  →  " + (b.returnDropoff || b.pickup || "?")));
           }
