@@ -1342,11 +1342,10 @@
       if (manual) body.manualMoney = manual.checked;
       return api("/admin/web-booking/cancel", { method: "POST", body: body }).then(function(d){
         var tell = (d.drivers || []).map(function(x){ return x.name + " (" + x.phone + ")"; }).join(", ");
-        show($("web-msg"), "Cancelled " + d.ref + ". " +
+        sayWeb("Cancelled " + d.ref + ". " +
           (d.refunded ? "$" + d.refunded + " refunded to the guest's card. " : d.refundManual ? "Refund $" + d.refundManual + " by hand in Stripe. " : "No refund. ") +
           (d.emailed ? "Guest emailed at " + d.emailed + ". " : "Guest not emailed. ") +
-          (tell ? "TELL THE DRIVER - it had been sent to " + tell + "." : ""), true);
-        loadWeb();
+          (tell ? "TELL THE DRIVER - it had been sent to " + tell + "." : ""), true, true);
       }).catch(function(err){ sayWeb(err.message); });
     }));
     box.appendChild(go);
@@ -1382,9 +1381,9 @@
   }
   function resendWeb(b, to){
     return api("/admin/web-booking/resend", { method: "POST", body: { ref: b.ref, to: to || "" } })
-      .then(function(d){ show($("web-msg"), "Confirmation for " + b.ref + " sent again to " + (d.to || to || b.email) +
+      .then(function(d){ sayWeb("Confirmation for " + b.ref + " sent again to " + (d.to || to || b.email) +
         (d.payUrl ? " with the payment link." : "."), true); })
-      .catch(function(err){ show($("web-msg"), err.message); });
+      .catch(function(err){ sayWeb(err.message); });
   }
 
   /* ---- new booking, made by the office for a guest ---------------------- */
@@ -1734,7 +1733,8 @@
           : ("Booked " + d.ref + " for $" + d.total + ". " +
              (d.legs ? "Return from a different address: $" + d.legs.out + " out + $" + d.legs.back + " back, 10% off the pair. " : "") +
              (d.emailed ? "Confirmation sent to " + d.emailed + (d.payUrl ? (d.deposit ? " with a link for the $" + d.deposit + " deposit (" + d.depositPct + "%). Send the balance from Web bookings when you're ready." : " with the payment link.") : ".")
-                        : "No email address given, so only the office copy was sent.")), true);
+                        : "No email address given, so only the office copy was sent.")), !d.linkFailed);
+        $("nb-msg").scrollIntoView({ block: "center" });
         setAmend(null);
         card.querySelectorAll("input:not([type=radio]):not([type=checkbox]),textarea").forEach(function(el){ el.value = ""; });
         $("nb-return").checked = false; $("nb-return-row").hidden = true; $("nb-trailer").checked = false;
@@ -1898,9 +1898,8 @@
               act.appendChild(document.createTextNode(" "));
               act.appendChild(armBtn("Balance paid another way", "Paid in full?", "", function(){
                 return api("/admin/web-booking/balance-paid", { method: "POST", body: { ref: b.ref, how: "cash or bank transfer", notifyGuest: !!b.email } }).then(function(d){
-                  show($("web-msg"), "Marked the $" + d.settled + " balance on " + d.ref + " as paid. " + (d.emailed ? "Paid-in-full confirmation sent to " + d.emailed + "." : ""), true);
-                  loadWeb();
-                }).catch(function(err){ show($("web-msg"), err.message); });
+                  sayWeb("Marked the $" + d.settled + " balance on " + d.ref + " as paid. " + (d.emailed ? "Paid-in-full confirmation sent to " + d.emailed + "." : ""), true, true);
+                }).catch(function(err){ sayWeb(err.message); });
               }));
               act.appendChild(document.createTextNode(" "));
             }
@@ -1990,7 +1989,7 @@
       .catch(function(err){
         if (my !== webSeq) return;
         /* a message about a booking is not written over by a list that failed to load */
-        if (!$("web-msg").hidden && $("web-msg").textContent !== webListErr) { cardEmpty($("web-rows"), "The list did not load (" + err.message + "). Press Refresh."); webDrawn(); return; }
+        if (!$("web-msg").hidden && $("web-msg").textContent !== webListErr) { cardEmpty($("web-rows"), "The list did not load (" + err.message + "). Press Refresh."); $("web-found").hidden = true; webDrawn(); return; }
         if (searching) { cardEmpty($("web-rows"), "The search did not go through - try again."); $("web-found").hidden = true; }
         webListErr = err.message;
         show($("web-msg"), err.message);
