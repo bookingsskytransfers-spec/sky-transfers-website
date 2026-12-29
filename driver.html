@@ -305,6 +305,7 @@
     var c = el("div", "job s-" + j.status + (owes(j) ? " owing" : ""));
     var top = el("div", "top");
     top.appendChild(el("span", "time", j.time));
+    if (j.clock) top.appendChild(el("span", "pill", j.clock));   /* a pick-up on another city's clock */
     top.appendChild(el("span", "date", niceDate(j.date)));
     var live = ["accepted", "on_way", "on_location", "pob"].indexOf(j.status) !== -1;
     top.appendChild(el("span", "pill" + (live ? " live" : j.status === "done" ? " ok" : j.status === "declined" ? " bad" : ""), LABEL[j.status] || j.status));
