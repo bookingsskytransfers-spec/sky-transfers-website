@@ -2327,9 +2327,12 @@ function fillAddr(el, place, want){
   var has = function(s, then){ return !!s && new RegExp("(^|[^A-Za-z0-9])" + String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + then, "i").test(text); };
   /* a suburb, not a street called after one: "Nerang QLD", never "Nerang Street" */
   var names = function(p){ return [p].concat(ALSO_TYPED[p] || []).some(function(n){ return has(n, "(?=\\s*(?:$|[,.]|(?:qld|nsw|queensland|australia)\\b|\\d{4}\\b))"); }); };
+  /* the street picked, in the text box however its last word is written: "Unit 12, 1 Cavill Avenue" holds "1 Cavill Ave" */
+  var street = want.split(",")[0], cut = /^(.*\d\S*\s+\S.*)\s+([a-z])\S*$/i.exec(street);
+  var holds = has(street, "(?![A-Za-z0-9])") || (!!cut && has(cut[1], "(?=\\s*(?:$|,)|\\s+" + cut[2] + "[a-z]*(?![A-Za-z0-9]))"));
   var ours = !el.value || el.value === el.dataset.autofill;
   var moved = el.dataset.key !== undefined && el.dataset.key !== key && (sameName(place, was)
-    ? !!want && !has(want.split(",")[0], "(?![A-Za-z0-9])")      /* the same street with a unit number added stays */
+    ? !!want && !holds      /* the same street with a unit number added stays */
     : !!want || !names(place) || (place.toLowerCase().indexOf(was.toLowerCase()) === -1 && names(was)));
   if (ours || moved) { el.value = want; el.dataset.autofill = want; }
   el.dataset.key = key; el.dataset.place = place;
