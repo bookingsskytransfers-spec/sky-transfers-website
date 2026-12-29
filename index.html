@@ -2316,9 +2316,30 @@ function drawParty(){
    cruise terminal) needs no street address, so its box hides and is not
    required; by the hour has no drop-off. When an end was chosen as a street
    address in step one it is carried down so the customer is not asked to type
-   it twice - but only into a blank box or one this put there, so a hand-typed
-   address is never overwritten. */
+   it twice. An address belongs to the place it was given for (30 Dec 2026):
+   choose another place and the old street goes, so a driver is never sent to
+   it. A hand-typed address stays while its place does, or if it already names
+   the new one. */
 function hubPlace(p){ return p === OOL || p === BNE || p === CRUISE; }
+function fillAddr(el, place, want){
+  if (!place) return;                         /* half-way through choosing: leave it */
+  var key = place + "|" + want, was = el.dataset.place || "", text = el.value.toLowerCase();
+  var names = function(p){ return !!p && text.indexOf(p.toLowerCase()) !== -1; };
+  var ours = !el.value || el.value === el.dataset.autofill;
+  var moved = el.dataset.key !== undefined && el.dataset.key !== key && (want || !names(place) || (was !== place && names(was)));
+  if (ours || moved) { el.value = want; el.dataset.autofill = want; }
+  el.dataset.key = key; el.dataset.place = place;
+}
+/* pick-up and drop-off swapped: each address goes with its place */
+function swapAddr(){
+  var a = $("bf-pu-addr"), b = $("bf-do-addr"), v = a.value;
+  a.value = b.value; b.value = v;
+  ["autofill", "key", "place"].forEach(function(k){
+    var x = a.dataset[k], y = b.dataset[k];
+    if (y === undefined) delete a.dataset[k]; else a.dataset[k] = y;
+    if (x === undefined) delete b.dataset[k]; else b.dataset[k] = x;
+  });
+}
 function syncAddr(){
   [["pu", state.pu, state.puAddr, false], ["do", state.dro, state.droAddr, !!state.hourly]].forEach(function(e){
     var wrap = $("bf-" + e[0] + "-addr-wrap"), el = $("bf-" + e[0] + "-addr");
@@ -2327,8 +2348,7 @@ function syncAddr(){
     wrap.hidden = off;
     el.required = !off;
     if (off) return;
-    var want = e[2] || "";
-    if (want && (!el.value || el.value === el.dataset.autofill)) { el.value = want; el.dataset.autofill = want; }
+    fillAddr(el, e[1], e[2] || "");
   });
   var row = $("bf-addr-row"), a = $("bf-pu-addr-wrap"), d = $("bf-do-addr-wrap");
   if (row) row.hidden = a.hidden && d.hidden;
@@ -2459,8 +2479,7 @@ function syncRetAddr(){
     wrap.hidden = off;
     el.required = !off;
     if (off) return;
-    var want = e[2] || "";
-    if (!el.value || el.value === el.dataset.autofill) { el.value = want; el.dataset.autofill = want; }
+    fillAddr(el, e[1], e[2] || "");
   });
   var row = $("bf-raddr-row"), a = $("bf-rpu-addr-wrap"), d = $("bf-rdo-addr-wrap");
   if (!row || !a || !d) return;
@@ -2508,7 +2527,7 @@ function clearRetRoute(){
   state.rpu = state.rdro = state.rpuAddr = state.rdroAddr = state.rpuLoc = state.rdroLoc = null;
   state.rpuFollow = state.rdroFollow = false;
   ["rpu", "rdo", "bf-rpu-addr", "bf-rdo-addr"].forEach(function(id){
-    var el = $(id); if (el) { el.value = ""; el.dataset.autofill = ""; }
+    var el = $(id); if (el) { el.value = ""; el.dataset.autofill = ""; delete el.dataset.key; delete el.dataset.place; }
     var n = document.getElementById(id + "-note"); if (n) n.remove();
   });
   showRetDiff();
@@ -2753,6 +2772,7 @@ $("swap").addEventListener("click", function(){
   var ta = state.puAddr; state.puAddr = state.droAddr; state.droAddr = ta;
   var tl = state.puLoc; state.puLoc = state.droLoc; state.droLoc = tl;
   var tu = state.puUnlisted; state.puUnlisted = state.droUnlisted; state.droUnlisted = tu;
+  swapAddr();
   /* The way back passes the same stops in the opposite order. */
   var ps = [], vs = [], n;
   for (n = 1; n <= state.stopsShown; n++) { ps.push(state.stops[n - 1]); vs.push(stopInput(n).value); }
