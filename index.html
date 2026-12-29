@@ -1254,6 +1254,7 @@
       <div><label for="bf-notes">Notes (optional)</label><textarea id="bf-notes" rows="2" placeholder="Golf bags, prams, oversize items, special requests&hellip;"></textarea></div>
       <button class="cta" type="button" id="pay-btn" hidden style="margin-bottom:10px">Pay securely &amp; confirm now</button>
       <div class="notice err" id="pay-again" role="status" hidden style="margin:0 0 10px">Your booking details changed while payment was opening, so we stopped. Please check them and press Pay again.</div>
+      <div class="notice err" id="sent-changed" role="status" hidden style="margin:0 0 10px">You changed the booking after sending your request, so we don&rsquo;t have the new details yet. Press the request button below to send them.</div>
       <button class="cta" type="submit" id="submit-btn">Request this booking</button>
       <div class="notice confirm" id="auto-ok" hidden style="margin-top:14px">
         <b>Booking request sent!</b> A copy is on its way to your email, and our team has your
@@ -1872,6 +1873,7 @@ function newTrip(){
   state.vehicle = null; state.price = null; state.sentVehicle = null;
   $("req-panel").hidden = true;
   $("auto-ok").hidden = true;
+  forgetSent();
   var sb = $("submit-btn");
   sb.disabled = false;
   sb.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
@@ -2230,9 +2232,11 @@ function renderGrid(rates){
         sb0.disabled = false; state.sentVehicle = null; $("auto-ok").hidden = true;
         sb0.textContent = SERVER_URL && ENABLE_ONLINE_PAYMENT ? "Request booking — pay later" : "Request this booking";
       }
+      if (state.sentBody && state.sentBody.vehicle !== v.name) forgetSent();
       syncPayChoice();
       syncAddr();
       syncRetAddr();
+      sentCheck();
       $("book-card").hidden = false;
       $("book-card").scrollIntoView({behavior:"smooth", block:"start"});
     });
@@ -2593,6 +2597,7 @@ function followRet(){
         $("req-panel").hidden = true;           /* its text carries the old count */
         if (state.sentVehicle) reopenSend();    /* already sent: let the new count be sent */
         updateTotal();
+        sentCheck();
       } else dropPick(i < VEHICLES.length ? tooSmallMsg(i, n) : "");
     });
   }
@@ -3187,6 +3192,19 @@ window.addEventListener("pageshow", function(e){
   holds = 0; lockPax(false);
   payReady();
 });
+/* What the office last got for the trip on screen (29 Dec 2026). Change
+   anything after sending - the date above all - and the page stops saying
+   "sent", says why, and gives the button back; put it back and it says sent. */
+function forgetSent(){ state.sentBody = null; $("sent-changed").hidden = true; }
+function sentCheck(){
+  var got = state.sentBody, sb = $("submit-btn");
+  if (!got || state.vehicle !== got.vehicle) return;
+  var same = JSON.stringify(bookingPayload()) === got.was;
+  $("auto-ok").hidden = !same; $("sent-changed").hidden = same;
+  sb.disabled = same; state.sentVehicle = same ? got.vehicle : null;
+  if (same) sb.textContent = "Request sent ✓"; else syncPayChoice();
+}
+["input", "change"].forEach(function(ev){ $("book-form").addEventListener(ev, sentCheck); });
 $("book-form").addEventListener("submit", function(e){
   e.preventDefault();
   if(!state.vehicle || !seatsParty()) return;
@@ -3197,13 +3215,16 @@ $("book-form").addEventListener("submit", function(e){
        another vehicle before the reply lands */
     var btn = $("submit-btn"), orig = btn.textContent, sent = state.vehicle, sentValue = currentTotal();
     var trip = tripNo, sentTrip = withRetRoute({route: state.pu + " -> " + state.dro}, !!retChosen());
-    var body = bookingPayload(), was = JSON.stringify(body);
+    var body = bookingPayload(), was = JSON.stringify(body), before = state.sentBody;
+    /* each request is its own booking at the office: say which one came first */
+    if (before) body.notes = [body.notes, "Sent after request " + before.ref + " for " + before.when + ". Please check whether it replaces that one."].filter(Boolean).join(" ");
+    forgetSent();
     btn.disabled = true; btn.textContent = "Sending…"; $("pay-again").hidden = true; holdPax();
     postJSON("/request-booking", body).then(function(res){
       if(res.ok && res.data && res.data.ok){
         var said = {value: sentValue, currency: "AUD", vehicle: sent, route: sentTrip.route};
         if (sentTrip.return_route) said.return_route = sentTrip.return_route;
-        track("booking_request", said);
+        track(before ? "booking_request_updated" : "booking_request", said);    /* a correction is not a second conversion */
         /* that was the trip before this one - unless the guest is back on exactly what was sent */
         if (trip === tripNo) freePax();
         else if (!state.vehicle || btn.disabled || JSON.stringify(bookingPayload()) !== was) return;
@@ -3213,10 +3234,10 @@ $("book-form").addEventListener("submit", function(e){
           btn.disabled = false; btn.textContent = orig; state.sentVehicle = null;
           syncPayChoice();
         } else {
-          btn.disabled = true; btn.textContent = "Request sent ✓";
           $("req-panel").hidden = true;         /* it went through: nothing left to send by hand */
-          $("auto-ok").hidden = false;
-          $("auto-ok").scrollIntoView({behavior:"smooth", block:"nearest"});
+          state.sentBody = {was: was, vehicle: sent, ref: res.data.ref || "", when: body.date + " " + body.time};
+          sentCheck();                          /* something may have changed while it was on its way */
+          if (!$("auto-ok").hidden) $("auto-ok").scrollIntoView({behavior:"smooth", block:"nearest"});
         }
       } else { throw new Error(res.data && res.data.error); }
     }).catch(function(err){
@@ -3224,6 +3245,7 @@ $("book-form").addEventListener("submit", function(e){
       if (trip !== tripNo) return;
       freePax();
       btn.disabled = false; btn.textContent = orig; syncPayChoice();
+      if (before && state.vehicle === before.vehicle) state.sentBody = before;
       showRequestPanel("We couldn’t reach our booking system just now — send us these details instead and we’ll confirm shortly.");
     });
     return;
