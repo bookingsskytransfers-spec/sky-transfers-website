@@ -1885,6 +1885,7 @@ function payReady(){ var pb = $("pay-btn"); $("pay-again").hidden = true; pb.dis
 function refresh(){
   var qc = $("quote-card"), cc = $("custom-card"), bc = $("book-card");
   newTrip();
+  recheckTimes();
   syncTrailer();
   state.p2p = null; state.kmq = null;
   state.lastRates = null; state.stopX = null; state.stopExtra = 0;
@@ -3068,6 +3069,7 @@ $("bf-trailer").addEventListener("change", updateBagsNote);
     if (!d || !t) msg = "Please give both a date and a time for the return trip.";
     else if (od && (d < od || (d === od && t <= ot)))
       msg = "The return trip has to be after the outbound one.";
+    else if (closedTime(d, t, retOn() ? state.rpu : state.pu, retOn() ? state.rdro : state.dro)) msg = closedTime(d, t);
     else if (retOn() && (!state.rpu || !state.rdro))
       msg = "Please choose where the return trip starts and ends.";
     w.textContent = msg; w.hidden = !msg;
@@ -3157,11 +3159,29 @@ function pickupInstant(dateStr, timeStr){
   if(!d || !t) return null;
   return Date.UTC(+d[1], +d[2] - 1, +d[3], +t[1], +t[2]) - BNE_OFFSET_MS;
 }
+/* Pick-up times when we take airport transfers only (Brisbane time, the end
+   minute is open again). The booking server holds the same list and has the last word. */
+var CLOSED_TIMES = [
+  {from: "2026-12-31 20:00", to: "2027-01-01 06:00", say: "For pick-ups from 8 pm on 31 December to 6 am on 1 January (Brisbane time) we are taking airport transfers only. Please choose another time for this trip."}
+];
+function closedTime(dateStr, timeStr, from, to){
+  if (!state.hourly && (isAirport(from) || isAirport(to))) return "";
+  var at = (dateStr || "") + " " + (timeStr || "").slice(0, 5);
+  for (var i = 0; i < CLOSED_TIMES.length; i++)
+    if (dateStr && timeStr && at >= CLOSED_TIMES[i].from && at < CLOSED_TIMES[i].to) return CLOSED_TIMES[i].say;
+  return "";
+}
+/* the route decides it too, so a changed route is checked again */
+function recheckTimes(){
+  if (!CLOSED_TIMES) return;
+  refreshLeadTime();
+  if ($("bf-rdate").value && $("bf-rtime").value) window.__checkReturn();
+}
 function leadTimeError(){
   var when = pickupInstant($("bf-date").value, $("bf-time").value);
   if(when === null) return null;               /* let `required` do its job */
   var hours = (when - Date.now()) / 3600000;
-  if(hours >= MIN_LEAD_HOURS) return null;
+  if(hours >= MIN_LEAD_HOURS) return closedTime($("bf-date").value, $("bf-time").value, state.pu, state.dro) || null;
   if(hours < 0) return "That pick-up time has already passed — please pick a later one.";
   return "Online bookings need " + MIN_LEAD_HOURS + " hours' notice (Brisbane time). " +
          "For a pick-up sooner than that call +61 481 437 772 — we take same-day transfers whenever a vehicle is free.";
@@ -3175,7 +3195,7 @@ function leadBlocked(stage){
   var when = pickupInstant($("bf-date").value, $("bf-time").value);
   if(when === null) return;
   var h = (when - Date.now()) / 3600000;
-  var bucket = h < 0 ? "past" : h < 1 ? "under_1h" : "1h_to_2h";
+  var bucket = h < 0 ? "past" : h < 1 ? "under_1h" : h < MIN_LEAD_HOURS ? "1h_to_2h" : "closed_time";
   var key = stage + "|" + bucket;
   if(key === leadSeen) return;
   leadSeen = key;
