@@ -237,6 +237,13 @@
   .bk-list .job-actions .grp{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;max-width:100%}
   .bk-list .job-actions input,.bk-list .job-actions select{max-width:100%;margin:0!important}
   .bk-list .job-actions select{width:auto}
+  .bk-list .extra-box{background:var(--gold-soft);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:12px 14px;margin-top:10px}
+  .bk-list .extra-box label{display:inline-block;margin:0 14px 8px 0}
+  .bk-list .extra-box input{display:inline-block;width:260px;max-width:100%;font:inherit;font-size:14px;padding:6px 8px;margin:4px 0 0}
+  .bk-list .extra-box .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .bk-list .extra-box .act{margin:0;padding:6px 11px;font-size:13.5px}
+  .bk-list .job-extra{align-items:center}
+  .bk-list .job-extra .act{margin:0;padding:3px 9px;font-size:12.5px}
   .bk-list .cancel-box{background:var(--err-soft);color:var(--ink);border-radius:9px;padding:12px 14px;margin-top:10px}
   @media (max-width:560px){
     .bk-list .job{padding:13px 12px 12px}
@@ -1224,8 +1231,80 @@
   /* The cancel panel opens at the foot of the booking's card; pressing Cancel
      again closes it. Terms: more than 24 hours out a full refund; within 24
      hours the office chooses (suggested: none). */
+  /* Extra charges (30 Dec 2026): waiting time, an extra stop. The server adds
+     it to the booking's total and what is owing; the link to pay is then sent
+     by the Send balance link route, so a failed email never loses the charge. */
+  function dollars(v){ v = Number(v || 0); return "$" + (Math.round(v * 100) % 100 ? v.toFixed(2) : String(Math.round(v))); }
+  /* A message about a booking, at the top of the list: brought into view, and
+     again once the list has been drawn afresh (30 Dec 2026). On a phone it was
+     thousands of pixels above the card just pressed. */
+  var webSaid = false;
+  function sayWeb(msg, ok, reload){
+    show($("web-msg"), msg, ok);
+    $("web-msg").scrollIntoView({ block: "center" });
+    if (reload) { webSaid = true; loadWeb(); }
+  }
+  function webDrawn(){ if (webSaid) { webSaid = false; $("web-msg").scrollIntoView({ block: "center" }); } }
+  function owingNow(b){ return Number((b.status === "paid" ? b.balance : b.total) || 0); }
+  function sendOwing(b, to){
+    return api("/admin/web-booking/balance-link", { method: "POST", body: { ref: b.ref, to: to.value.trim() } });
+  }
+  function owingSent(d){
+    return "Link for " + dollars(d.balance) + " on " + d.ref + (d.emailed ? " emailed to " + d.emailed + ". You can also send it by text: "
+      : d.mailFailed ? " made, but the EMAIL DID NOT SEND. Send this link by text: " : " made. No email on the booking, so send this link by text: ") + d.payUrl;
+  }
+  function extraPanel(b, card, to){
+    var open = card.querySelector(".extra-box"), other = card.querySelector(".cancel-box");
+    if (other) card.removeChild(other);
+    if (open) { card.removeChild(open); return; }
+    var box = cardEl("div", "extra-box"), owing = owingNow(b);
+    var l1 = cardEl("label", "", "What is it for? (the guest will see this)"), l2 = cardEl("label", "", "Amount $ (whole dollars, GST included)");
+    var note = document.createElement("input"), amt = document.createElement("input"), dl = document.createElement("datalist");
+    dl.id = "extra-for-" + b.ref;
+    ["Waiting time", "Extra stop", "Extra hour", "Parking", "Cleaning"].forEach(function(o){ var op = document.createElement("option"); op.value = o; dl.appendChild(op); });
+    note.maxLength = 120; note.placeholder = "e.g. Waiting time 45 min"; note.setAttribute("list", dl.id);
+    amt.type = "number"; amt.min = "1"; amt.max = "2000"; amt.step = "1"; amt.placeholder = "45"; amt.style.width = "110px";
+    l1.appendChild(document.createElement("br")); l1.appendChild(note); l1.appendChild(dl);
+    l2.appendChild(document.createElement("br")); l2.appendChild(amt);
+    box.appendChild(l1); box.appendChild(l2);
+    var says = cardEl("p", "muted"); says.style.margin = "0 0 8px"; box.appendChild(says);
+    var msg = cardEl("p", "msg"); msg.hidden = true; msg.setAttribute("role", "alert");
+    function tell(){
+      var n = Number(amt.value);
+      says.textContent = !(n > 0) ? (owing > 0 ? dollars(owing) + " is already owing on this booking. The extra is added to it." : "The guest gets a payment link for this amount.")
+        : owing > 0 ? "The guest will be asked for " + dollars(owing + n) + ": " + dollars(owing) + " already owing + " + dollars(n) + " extra."
+        : "The guest will be asked for " + dollars(n) + ".";
+    }
+    amt.addEventListener("input", tell); tell();
+    function add(send){
+      var what = note.value.trim(), n = Number(amt.value);
+      msg.hidden = true;
+      if (what.length < 3 || !(n >= 1) || n > 2000 || n !== Math.floor(n)) {
+        msg.textContent = what.length < 3 ? "Say what the charge is for." : "The amount has to be whole dollars, from 1 to 2000."; msg.hidden = false; return Promise.resolve();
+      }
+      return api("/admin/web-booking/extra", { method: "POST", body: { ref: b.ref, amount: n, note: what, seenTotal: b.total, seenBalance: b.balance } }).then(function(d){
+        var added = "Added " + dollars(d.amount) + " (" + what + ") to " + d.ref + ". ";
+        if (!send) { sayWeb(added + dollars(d.owing) + " is now owing. Nothing was sent to the guest.", true, true); return; }
+        return sendOwing(b, to).then(function(x){ sayWeb(added + owingSent(x), !x.mailFailed, true); })
+          .catch(function(err){
+            sayWeb("The " + dollars(d.amount) + " extra IS saved, but the link was not sent (" + err.message + "). Press " +
+              (b.status === "paid" ? "Send balance link" : "Send payment link") + " to try again. Do not add it again.", false, true);
+          });
+      }).catch(function(err){
+        /* the list was drawn again meanwhile, and this box went with it */
+        if (!box.isConnected) return sayWeb("The extra charge on " + b.ref + " was not added: " + err.message);
+        msg.textContent = err.message; msg.hidden = false;
+      });
+    }
+    var acts = cardEl("div", "acts");
+    acts.appendChild(armBtn("Add and send payment link", "Add it and email the guest?", "", function(){ return add(true); }));
+    acts.appendChild(armBtn("Add only", "Add without sending?", "", function(){ return add(false); }));
+    box.appendChild(acts); box.appendChild(msg);
+    card.appendChild(box); note.focus();
+  }
   function cancelPanel(b, card){
-    var open = card.querySelector(".cancel-box");
+    var open = card.querySelector(".cancel-box"), other = card.querySelector(".extra-box");
+    if (other) card.removeChild(other);
     if (open) { card.removeChild(open); return; }
     var box = document.createElement("div"); box.className = "cancel-box";
     var h = hoursOut(b), paid = b.status === "paid";
@@ -1263,12 +1342,11 @@
       if (manual) body.manualMoney = manual.checked;
       return api("/admin/web-booking/cancel", { method: "POST", body: body }).then(function(d){
         var tell = (d.drivers || []).map(function(x){ return x.name + " (" + x.phone + ")"; }).join(", ");
-        show($("web-msg"), "Cancelled " + d.ref + ". " +
+        sayWeb("Cancelled " + d.ref + ". " +
           (d.refunded ? "$" + d.refunded + " refunded to the guest's card. " : d.refundManual ? "Refund $" + d.refundManual + " by hand in Stripe. " : "No refund. ") +
           (d.emailed ? "Guest emailed at " + d.emailed + ". " : "Guest not emailed. ") +
-          (tell ? "TELL THE DRIVER - it had been sent to " + tell + "." : ""), true);
-        loadWeb();
-      }).catch(function(err){ show($("web-msg"), err.message); });
+          (tell ? "TELL THE DRIVER - it had been sent to " + tell + "." : ""), true, true);
+      }).catch(function(err){ sayWeb(err.message); });
     }));
     box.appendChild(go);
     card.appendChild(box);
@@ -1303,9 +1381,9 @@
   }
   function resendWeb(b, to){
     return api("/admin/web-booking/resend", { method: "POST", body: { ref: b.ref, to: to || "" } })
-      .then(function(d){ show($("web-msg"), "Confirmation for " + b.ref + " sent again to " + (d.to || to || b.email) +
+      .then(function(d){ sayWeb("Confirmation for " + b.ref + " sent again to " + (d.to || to || b.email) +
         (d.payUrl ? " with the payment link." : "."), true); })
-      .catch(function(err){ show($("web-msg"), err.message); });
+      .catch(function(err){ sayWeb(err.message); });
   }
 
   /* ---- new booking, made by the office for a guest ---------------------- */
@@ -1549,6 +1627,8 @@
         : amendPaid
         ? "this booking is PAID ($" + Number(b.total || 0).toFixed(0) + "). " + KEEPS + PRICED + ": a lower price is refunded to the guest's card automatically, a higher one emails the guest a link for the difference only."
         : "not paid yet. " + KEEPS + PRICED + ". Either way the guest gets a fresh payment link and the old one is switched off.";
+      var exSum = (b && b.extras || []).reduce(function(a, x){ return a + Number(x.amount || 0); }, 0);
+      if (ref && exSum) $("nb-amend-how").textContent += " This booking has " + dollars(exSum) + " of extra charges in its total. If you change the route, vehicle, stops or hours, type the full new total in the price override box, extra charges included.";
       $("nb-submit").textContent = ref
         ? "Save changes and re-send the confirmation"
         : "Book it and send the confirmation";
@@ -1647,12 +1727,14 @@
              (d.deposit ? "Deposit now $" + d.deposit + " (" + d.depositPct + "%). " : "") +
              (d.manual ? "Money to be settled by hand. " : "") +
              (d.emailed ? "Updated confirmation sent to " + d.emailed + (d.payUrl && !d.balance ? " with a new payment link; the old link is switched off." : ".")
+                        : d.linkFailed ? "The payment link could not be made, so the guest was NOT emailed. Press Send balance link."
                         : d.status === "confirmed" || d.status === "paid" ? "No email on the booking, so only the office copy was sent."
                         : "Not emailed - it is still a request; confirm it from the dispatch email when ready."))
           : ("Booked " + d.ref + " for $" + d.total + ". " +
              (d.legs ? "Return from a different address: $" + d.legs.out + " out + $" + d.legs.back + " back, 10% off the pair. " : "") +
              (d.emailed ? "Confirmation sent to " + d.emailed + (d.payUrl ? (d.deposit ? " with a link for the $" + d.deposit + " deposit (" + d.depositPct + "%). Send the balance from Web bookings when you're ready." : " with the payment link.") : ".")
-                        : "No email address given, so only the office copy was sent.")), true);
+                        : "No email address given, so only the office copy was sent.")), !d.linkFailed);
+        $("nb-msg").scrollIntoView({ block: "center" });
         setAmend(null);
         card.querySelectorAll("input:not([type=radio]):not([type=checkbox]),textarea").forEach(function(el){ el.value = ""; });
         $("nb-return").checked = false; $("nb-return-row").hidden = true; $("nb-trailer").checked = false;
@@ -1661,7 +1743,7 @@
         clocks.out.hand = clocks.back.hand = null;
         setKind("transfer"); $("nb-hours").value = "8";
         loadWeb();
-      }).catch(function(err){ show($("nb-msg"), err.message); })
+      }).catch(function(err){ show($("nb-msg"), err.message); $("nb-msg").scrollIntoView({ block: "center" }); })
         .then(function(){ btn.disabled = false; });
     });
   })();
@@ -1774,6 +1856,17 @@
           if (owes) cardMeta(cash, "Balance", "$" + Number(b.balance).toFixed(0) + " owing" + (b.balanceLinkUrl ? " (link sent)" : ""), "owing");
           if (b.refunded) cardMeta(cash, "Refunded", "$" + Number(b.refunded).toFixed(0));
           tr.appendChild(cash);
+          (b.extras || []).forEach(function(x){
+            var ln = cardEl("div", "job-meta job-extra");
+            cardMeta(ln, "Extra:", x.note); cardMeta(ln, "", dollars(x.amount));
+            if (b.status === "confirmed" || (b.status === "paid" && b.balance >= x.amount)) ln.appendChild(armBtn("Remove", "Take it off?", "", function(){
+              return api("/admin/web-booking/extra-remove", { method: "POST", body: { ref: b.ref, id: x.id, seenTotal: b.total, seenBalance: b.balance } }).then(function(d){
+                sayWeb("Took off " + dollars(d.amount) + " (" + x.note + ") on " + d.ref + ". " + (d.owing > 0 ? dollars(d.owing) + " is owing. Any link already sent no longer works."
+                  : "Nothing is owing." + (d.linkOff ? " The link already sent no longer works: tell the guest there is nothing to pay." : "")), true, true);
+              }).catch(function(err){ sayWeb(err.message); });
+            }));
+            tr.appendChild(ln);
+          });
           var act = cardEl("div", "job-actions");
           /* Paid bookings get no button. The server refuses to delete them
              anyway - the privacy policy promises seven years - so offering it
@@ -1798,17 +1891,23 @@
             if (b.status === "paid" && b.balance > 0) {
               act.appendChild(armBtn(b.balanceLinkUrl ? "Resend balance link" : "Send balance link ($" + Number(b.balance).toFixed(0) + ")", "Email it?", "", function(){
                 return api("/admin/web-booking/balance-link", { method: "POST", body: { ref: b.ref, to: to.value.trim() } }).then(function(d){
-                  show($("web-msg"), "Balance link for $" + d.balance + " on " + d.ref + (d.emailed ? " emailed to " + d.emailed : " made (no email on the booking)") +
-                    ". You can also send it by text: " + d.payUrl, true);
-                  loadWeb();
-                }).catch(function(err){ show($("web-msg"), err.message); });
+                  sayWeb("Balance link for $" + d.balance + " on " + d.ref + (d.emailed ? " emailed to " + d.emailed : d.mailFailed ? " made, but the EMAIL DID NOT SEND" : " made (no email on the booking)") +
+                    ". You can also send it by text: " + d.payUrl, !d.mailFailed, true);
+                }).catch(function(err){ sayWeb(err.message); });
               }));
               act.appendChild(document.createTextNode(" "));
               act.appendChild(armBtn("Balance paid another way", "Paid in full?", "", function(){
                 return api("/admin/web-booking/balance-paid", { method: "POST", body: { ref: b.ref, how: "cash or bank transfer", notifyGuest: !!b.email } }).then(function(d){
-                  show($("web-msg"), "Marked the $" + d.settled + " balance on " + d.ref + " as paid. " + (d.emailed ? "Paid-in-full confirmation sent to " + d.emailed + "." : ""), true);
-                  loadWeb();
-                }).catch(function(err){ show($("web-msg"), err.message); });
+                  sayWeb("Marked the $" + d.settled + " balance on " + d.ref + " as paid. " + (d.emailed ? "Paid-in-full confirmation sent to " + d.emailed + "." : ""), true, true);
+                }).catch(function(err){ sayWeb(err.message); });
+              }));
+              act.appendChild(document.createTextNode(" "));
+            }
+            /* confirmed, not paid yet, with an extra on it: one link for the lot */
+            if (b.status === "confirmed" && b.extras && b.extras.length && !b.depositPct) {
+              act.appendChild(armBtn("Send payment link (" + dollars(b.total) + ")", "Email it?", "", function(){
+                return sendOwing(b, to).then(function(d){ sayWeb(owingSent(d), !d.mailFailed, true); })
+                  .catch(function(err){ sayWeb(err.message); });
               }));
               act.appendChild(document.createTextNode(" "));
             }
@@ -1870,6 +1969,10 @@
             /* Loads the booking into the New booking card; nothing happens until Save. */
             act.appendChild(actionBtn("Amend", "", function(){ nbAmend(b); }));
             act.appendChild(document.createTextNode(" "));
+            if (b.extras && (b.status === "paid" || (b.status === "confirmed" && !b.depositPct && b.total > 0))) {
+              act.appendChild(actionBtn("Add extra charge", "", function(){ extraPanel(b, tr, to); }));
+              act.appendChild(document.createTextNode(" "));
+            }
             /* Opens the cancel panel at the foot of this card - refund choice,
                reason, email the guest. Nothing happens until its own button. */
             act.appendChild(actionBtn("Cancel", "danger", function(){ cancelPanel(b, tr); }));
@@ -1881,9 +1984,12 @@
           if (act.children.length) tr.appendChild(act);
           tb.appendChild(tr);
         });
+        webDrawn();
       })
       .catch(function(err){
         if (my !== webSeq) return;
+        /* a message about a booking is not written over by a list that failed to load */
+        if (!$("web-msg").hidden && $("web-msg").textContent !== webListErr) { cardEmpty($("web-rows"), "The list did not load (" + err.message + "). Press Refresh."); $("web-found").hidden = true; webDrawn(); return; }
         if (searching) { cardEmpty($("web-rows"), "The search did not go through - try again."); $("web-found").hidden = true; }
         webListErr = err.message;
         show($("web-msg"), err.message);
@@ -2000,7 +2106,7 @@
     if (N.requestsWaiting) item("", txt(N.requestsWaiting + " website request" + (N.requestsWaiting === 1 ? "" : "s"), "waiting for you to confirm"));
     if (N.invoicesOverdue.count) item("bad", txt(whole(N.invoicesOverdue.amount) + " overdue", "on " + N.invoicesOverdue.count + " invoice" + (N.invoicesOverdue.count === 1 ? "" : "s")));
     if (N.invoicesOpen.count) item("", txt(whole(N.invoicesOpen.amount) + " owed to us", "on " + N.invoicesOpen.count + " open invoice" + (N.invoicesOpen.count === 1 ? "" : "s")));
-    if (N.balancesOwing.count) item("", txt(whole(N.balancesOwing.amount) + " in balances", "still to collect on " + N.balancesOwing.count + " deposit booking" + (N.balancesOwing.count === 1 ? "" : "s")));
+    if (N.balancesOwing.count) item("", txt(whole(N.balancesOwing.amount) + " in balances", "still to collect on " + N.balancesOwing.count + " booking" + (N.balancesOwing.count === 1 ? "" : "s")));
     if (N.driverPayOwed.count) item("", txt(whole(N.driverPayOwed.amount) + " driver pay owed", "for " + N.driverPayOwed.count + " finished job" + (N.driverPayOwed.count === 1 ? "" : "s")));
     if (N.commissionOwed) item("", txt(whole(N.commissionOwed) + " agent commission", "to pay out from wallets" + (N.commissionYoursOnly ? " - the agents you look after" : "")));
     N.papers.slice(0, 6).forEach(function(p){ item(p.overdue ? "bad" : "", txt(p.who, p.what + (p.overdue ? " expired " : " due ") + dShort(p.date))); });
