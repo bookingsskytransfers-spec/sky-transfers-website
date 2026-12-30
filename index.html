@@ -3164,8 +3164,10 @@ function pickupInstant(dateStr, timeStr){
 var CLOSED_TIMES = [
   {from: "2026-12-31 20:00", to: "2027-01-01 06:00", say: "For pick-ups from 8 pm on 31 December to 6 am on 1 January (Brisbane time) we are taking airport transfers only. Please choose another time for this trip."}
 ];
+/* Bilinga counts as the airport: Google gives it as Gold Coast Airport's suburb. */
 function closedTime(dateStr, timeStr, from, to){
-  if (!state.hourly && (isAirport(from) || isAirport(to))) return "";
+  var air = function(p){ return isAirport(p) || p === "Bilinga"; };
+  if (!state.hourly && (!from || !to || air(from) || air(to))) return "";
   var at = (dateStr || "") + " " + (timeStr || "").slice(0, 5);
   for (var i = 0; i < CLOSED_TIMES.length; i++)
     if (dateStr && timeStr && at >= CLOSED_TIMES[i].from && at < CLOSED_TIMES[i].to) return CLOSED_TIMES[i].say;
