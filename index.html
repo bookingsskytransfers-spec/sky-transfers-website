@@ -3065,11 +3065,11 @@ $("bf-trailer").addEventListener("change", updateBagsNote);
     if (!isReturn()) { w.hidden = true; return true; }
     var d = $("bf-rdate").value, t = $("bf-rtime").value;
     var od = $("bf-date").value, ot = $("bf-time").value;
-    var msg = "";
+    var msg = "", shut = closedTime(d, t, retOn() ? state.rpu : state.pu, retOn() ? state.rdro : state.dro);
     if (!d || !t) msg = "Please give both a date and a time for the return trip.";
     else if (od && (d < od || (d === od && t <= ot)))
       msg = "The return trip has to be after the outbound one.";
-    else if (closedTime(d, t, retOn() ? state.rpu : state.pu, retOn() ? state.rdro : state.dro)) msg = closedTime(d, t);
+    else if (shut) msg = shut;
     else if (retOn() && (!state.rpu || !state.rdro))
       msg = "Please choose where the return trip starts and ends.";
     w.textContent = msg; w.hidden = !msg;
