@@ -385,6 +385,7 @@
         <div style="margin-bottom:10px"><label for="a-stops">Stops on the way (optional - one address per line, up to 3)</label>
           <textarea id="a-stops" rows="2" placeholder="e.g. 12 Example St, Robina"></textarea></div>
         <p style="margin:0 0 14px"><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="a-trailer" style="width:auto"> Luggage trailer</label></p>
+        <div id="a-dup" class="msg" hidden role="alert"></div>
         <button class="cta" id="a-save">Put it on the board</button>
         <button class="act" id="a-clear" style="margin-left:6px">Clear</button>
         <span id="a-cancel-wrap"></span>
@@ -720,7 +721,7 @@
       .then(function(r){
         return r.json().catch(function(){ return {}; }).then(function(data){
           if (r.status === 401) { signOut(); throw new Error(data.error || "Please sign in again."); }
-          if (!r.ok) throw new Error(data.error || "Something went wrong.");
+          if (!r.ok) { var bad = new Error(data.error || "Something went wrong."); bad.data = data; throw bad; }
           return data;
         });
       });
@@ -912,7 +913,7 @@
     var calChange = /^Calendar changed/.test(sn), calGone = /^Removed from the calendar/.test(sn);
     var emChange = /^Email change/.test(sn), emCancel = /^Email cancellation/.test(sn);
     if (j.needsReview) top.appendChild(el("span", "chip check", emCancel ? "Cancelled by email?" : emChange ? "Changed by email" : calChange ? "Calendar changed" : calGone ? "Removed from calendar"
-      : /^From the Google Calendar/.test(sn) ? "Check - from calendar" : /^Imported/.test(sn) ? "Check - imported" : "Check - read from email"));
+      : /^(From the Google Calendar|The calendar was changed)/.test(sn) ? "Check - from calendar" : /^Imported/.test(sn) ? "Check - imported" : "Check - read from email"));
     top.appendChild(el("span", "job-ref", j.ref));
     c.appendChild(top);
     if (j.needsReview && sn) {
@@ -927,14 +928,17 @@
       if (calChange && j.source === "account") {
         var cm = el("div", "job-note");
         var calMsg = el("span", "muted", "");
+        /* answered: no second press until the board has loaded what comes next */
+        var calDone = function(){ cm.querySelectorAll("button").forEach(function(b){ b.remove(); }); };
         cm.appendChild(armBtn("Apply the change", "Press again to apply", "", function(){
           return api("/ops/cal/apply", { method: "POST", body: { ref: j.ref } }).then(function(d){
-            calMsg.textContent = "Applied." + (d.sentTo ? " Tell " + d.sentTo + " - the job had been sent." : ""); setTimeout(loadJobs, 900);
+            calDone(); calMsg.textContent = (d.applied && !d.applied.length ? "Nothing to take from the calendar." : "Applied" + (d.applied ? ": " + d.applied.join(", ") : "") + ".") +
+              (d.left && d.left.length ? " Not changed: " + d.left.join(", ") + " - edit the job if that's right." : "") + (d.sentTo ? " Tell " + d.sentTo + " - the job had been sent." : ""); setTimeout(loadJobs, d.left && d.left.length ? 6000 : d.sentTo ? 3000 : 900);
           }).catch(function(err){ calMsg.textContent = err.message; });
         }));
         cm.appendChild(document.createTextNode(" "));
         cm.appendChild(armBtn("Keep the job as it is", "Press again to keep it", "", function(){
-          return api("/ops/cal/keep", { method: "POST", body: { ref: j.ref } }).then(function(){ calMsg.textContent = "Kept."; setTimeout(loadJobs, 900); })
+          return api("/ops/cal/keep", { method: "POST", body: { ref: j.ref } }).then(function(){ calDone(); calMsg.textContent = "Kept."; setTimeout(loadJobs, 900); })
             .catch(function(err){ calMsg.textContent = err.message; });
         }));
         cm.appendChild(document.createTextNode(" ")); cm.appendChild(calMsg);
@@ -1251,8 +1255,24 @@
         show($("a-msg"), j.ref + " cancelled and taken off the board.", true); accountForm(null); loadJobs();
       }).catch(function(err){ show($("a-msg"), err.message); });
     }));
-    show($("a-msg"), "");
+    show($("a-msg"), ""); dupWarn(null); formNo++;
     confirmCard(j);
+  }
+  /* This job looks like one already here (2 Jan 2027): say which, and let the
+     office add it anyway. Nothing has been saved at this point. */
+  function dupWarn(list){
+    var box = $("a-dup"); box.innerHTML = ""; box.hidden = !(list && list.length);
+    if (box.hidden) return;
+    var one = list.length === 1;
+    box.appendChild(el("strong", "", "Not added yet. " + (one ? "This job may already be here:" : "These jobs may already be here:")));
+    list.forEach(function(x){
+      box.appendChild(el("div", "", niceDate(x.date) + " " + x.time + " · " + (x.source === "website" ? "Website booking" : x.source === "agency" ? "Agency booking" : x.account || "Account job") +
+        (x.name ? " · " + x.name : "") + " · " + x.pickup + " to " + (x.dropoff || "as directed") + " · " + x.ref));
+    });
+    box.appendChild(el("p", "", "If it's the same job, press Clear and use the one on the board. If it's a separate job, add it."));
+    var b = el("button", "act", "It's a separate job - add it"); b.id = "a-dup-add"; b.type = "button";
+    b.addEventListener("click", function(){ saveAccountJob(list.map(function(x){ return x.ref; })); });
+    box.appendChild(b);
   }
 
   /* ---- one confirmation for a guest's trips ---- */
@@ -1322,24 +1342,35 @@
       .catch(function(err){ show($("j-msg"), err.message); });
   }
   $("a-clear").addEventListener("click", function(){ accountForm(null); A("paste").value = ""; $("a-fill-msg").textContent = ""; });
-  $("a-save").addEventListener("click", function(){
-    var b = A("save"); b.disabled = true;
-    api("/ops/job", { method: "POST", body: { ref: A("ref").value || undefined, account: A("account").value, accountRef: A("accref").value,
+  var dupSeen = [], formNo = 0;
+  $("a-save").addEventListener("click", function(){ dupSeen = []; saveAccountJob(null); });
+  function saveAccountJob(dupeOk){
+    var b = A("save"), mine = formNo, wasRef = A("ref").value, date = A("date").value, acct = A("account").value; b.disabled = true; dupWarn(null);
+    if (dupeOk) dupSeen = dupSeen.concat(dupeOk);
+    api("/ops/job", { method: "POST", body: { ref: A("ref").value || undefined, dupeOk: dupSeen.length ? dupSeen : undefined, account: A("account").value, accountRef: A("accref").value,
       price: A("price").value, pickup: A("pickup").value, dropoff: A("dropoff").value, vehicle: A("vehicle").value,
       date: A("date").value, time: A("time").value, flight: A("flight").value, hours: A("hours").value,
       returnDate: A("rdate").value, returnTime: A("rtime").value, returnFlight: A("rflight").value,
       name: A("name").value, phone: A("phone").value, email: A("email").value, pax: A("pax").value, childSeats: A("seats").value,
       address: A("address").value, notes: notesWithSign(), trailer: A("trailer").checked, stops: A("stops").value } })
       .then(function(d){
-        var said = (A("ref").value ? "Saved " : "On the board as ") + d.ref + " for " + niceDate(A("date").value) + " — assign a driver below.";
-        rememberAccount(A("account").value); var date = A("date").value; accountForm(null); A("paste").value = ""; $("a-fill-msg").textContent = "";
+        var said = (wasRef ? "Saved " : "On the board as ") + d.ref + " for " + niceDate(date);
+        rememberAccount(acct);
+        /* the form has moved on to another job: leave it alone */
+        if (mine !== formNo) { show($("a-msg"), said + ".", true); return loadJobs(); }
+        said += " — assign a driver below."; accountForm(null); A("paste").value = ""; $("a-fill-msg").textContent = "";
         /* Straight to the board on that day, where the job now needs a driver. */
         $("j-from").value = date; $("j-to").value = date; openTab("jobs");
         return loadJobs().then(function(){ show($("j-msg"), said, true); });
       })
-      .catch(function(err){ show($("a-msg"), err.message); })
+      .catch(function(err){
+        /* the form has moved on to another job: don't put this warning over it */
+        if (mine !== formNo) { show($("a-msg"), "The last job was not added: " + err.message); return; }
+        if (err.data && err.data.dupes && err.data.dupes.length) { show($("a-msg"), ""); dupWarn(err.data.dupes); return; }
+        show($("a-msg"), err.message);
+      })
       .then(function(){ b.disabled = false; });
-  });
+  }
   /* ---- the greet sign (15 Dec 2026) ----------------------------------------
      The words for the driver's sign travel in the job's notes as one line,
      the same as the website and agent bookings write it:
